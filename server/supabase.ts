@@ -1,4 +1,5 @@
 
+import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = process.env.SUPABASE_URL?.trim();
@@ -7,7 +8,7 @@ const supabaseSecretKey =
 
 if (!supabaseUrl || !supabaseSecretKey) {
   throw new Error(
-    'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.'
+    'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env'
   );
 }
 
