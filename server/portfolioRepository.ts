@@ -22,6 +22,11 @@ import {
   writeDatabase,
 } from './store.ts';
 import { getSupabaseAdminClient, isSupabaseConfigured } from './supabase.ts';
+import {
+  cleanupObsoletePortfolioAssets,
+  createStorageService,
+  type StorageService,
+} from './storageService.ts';
 
 export type PersistenceMode = 'prototype-local' | 'supabase';
 
@@ -301,11 +306,16 @@ interface ContactInquiryRow {
 export class SupabaseRepository implements PortfolioRepository {
   readonly mode: PersistenceMode = 'supabase';
   private readonly client: SupabaseClient;
+  private readonly storageService: StorageService;
   private cachedProfileId: string | null = null;
   private initPromise: Promise<string> | null = null;
 
-  constructor(client: SupabaseClient = getSupabaseAdminClient()) {
+  constructor(
+    client: SupabaseClient = getSupabaseAdminClient(),
+    storageService: StorageService = createStorageService()
+  ) {
     this.client = client;
+    this.storageService = storageService;
   }
 
   private async ensureProfileId(): Promise<string> {
@@ -618,6 +628,15 @@ export class SupabaseRepository implements PortfolioRepository {
     data: PortfolioState[K]
   ): Promise<SectionUpdateResult<K>> {
     const profileId = await this.ensureProfileId();
+    const shouldTrackMedia =
+      section !== 'education' &&
+      section !== 'skills' &&
+      section !== 'learningInterests' &&
+      section !== 'socialLinks' &&
+      section !== 'siteSettings';
+    const previousPortfolio = shouldTrackMedia
+      ? await this.fetchFullPortfolio(profileId)
+      : null;
     const nowIso = new Date().toISOString();
 
     if (section === 'profile') {
@@ -717,6 +736,13 @@ export class SupabaseRepository implements PortfolioRepository {
     }
 
     const freshPortfolio = await this.fetchFullPortfolio(profileId);
+    if (previousPortfolio) {
+      await cleanupObsoletePortfolioAssets(
+        previousPortfolio,
+        freshPortfolio,
+        this.storageService
+      );
+    }
     return {
       data: freshPortfolio[section],
       publicPortfolio: filterPublicPortfolio(freshPortfolio),
@@ -744,9 +770,11 @@ export class SupabaseRepository implements PortfolioRepository {
   }
 }
 
-export function createPortfolioRepository(): PortfolioRepository {
+export function createPortfolioRepository(
+  storageService?: StorageService
+): PortfolioRepository {
   if (isSupabaseConfigured()) {
-    return new SupabaseRepository(getSupabaseAdminClient());
+    return new SupabaseRepository(getSupabaseAdminClient(), storageService);
   }
   return new LocalJsonRepository();
 }

@@ -28,6 +28,12 @@ import {
   toStableUuid,
   type PersistenceMode,
 } from './server/portfolioRepository.ts';
+import {
+  createStorageService,
+  MAX_UPLOAD_BYTES,
+  StorageError,
+  type AllowedStorageMimeType,
+} from './server/storageService.ts';
 import type {
   AchievementItem,
   AndroidAppItem,
@@ -48,11 +54,10 @@ import type {
 dotenv.config();
 
 const PORT = 3000;
-const ALLOWED_MIME_EXT: Record<string, string> = {
+const ALLOWED_MIME_EXT: Record<AllowedStorageMimeType, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
-  'image/svg+xml': 'svg',
   'application/pdf': 'pdf',
 };
 
@@ -172,7 +177,8 @@ function getBaseUrl(req: express.Request): string {
 
 async function startServer() {
   ensureStorageDirs();
-  const repo = createPortfolioRepository();
+  const storageService = createStorageService();
+  const repo = createPortfolioRepository(storageService);
   const getPersistenceMode = (): PersistenceMode => repo.mode;
   const app = express();
   app.set('trust proxy', true);
@@ -1215,8 +1221,8 @@ async function startServer() {
     }
   });
 
-  // Admin Asset Upload Route (Data URL -> Safe Local Image or PDF Upload File)
-  app.post('/api/admin/upload', requireAdmin, (req, res) => {
+  // Admin Asset Upload Route (Data URL -> Supabase Storage or Local Uploads Fallback)
+  app.post('/api/admin/upload', requireAdmin, async (req, res) => {
     const { dataUrl } = req.body ?? {};
     if (!isSafeString(dataUrl, 7_500_000)) {
       res.status(400).json({ error: 'Invalid or oversized file payload (max 5MB).' });
@@ -1224,17 +1230,17 @@ async function startServer() {
     }
     const match = /^data:(image\/[a-zA-Z0-9.+-]+|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
     if (!match) {
-      res.status(400).json({ error: 'Only PNG, JPEG, WebP, SVG images, or PDF documents are supported.' });
+      res.status(400).json({ error: 'Only PNG, JPEG, WebP images, or PDF documents are supported.' });
       return;
     }
-    const mimeType = match[1].toLowerCase();
+    const mimeType = match[1].toLowerCase() as AllowedStorageMimeType;
     const ext = ALLOWED_MIME_EXT[mimeType];
     if (!ext) {
-      res.status(400).json({ error: 'Unsupported file format. Use PNG, JPEG, WebP, SVG, or PDF.' });
+      res.status(400).json({ error: 'Unsupported file format. Use PNG, JPEG, WebP, or PDF.' });
       return;
     }
     const buffer = Buffer.from(match[2], 'base64');
-    if (buffer.byteLength > 5 * 1024 * 1024) {
+    if (buffer.byteLength > MAX_UPLOAD_BYTES) {
       res.status(400).json({ error: 'Uploaded file exceeds 5MB limit.' });
       return;
     }
@@ -1242,15 +1248,16 @@ async function startServer() {
       res.status(400).json({ error: 'Uploaded file contents do not match its declared file type.' });
       return;
     }
-    ensureStorageDirs();
-    const filename = `asset_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${ext}`;
-    const targetPath = path.resolve(UPLOADS_DIR, filename);
-    if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
-      res.status(400).json({ error: 'Invalid upload destination.' });
-      return;
+    try {
+      const url = await storageService.uploadAsset(buffer, mimeType, ext);
+      res.status(201).json({ url });
+    } catch (err) {
+      if (err instanceof StorageError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      res.status(500).json({ error: 'Failed to store uploaded file.' });
     }
-    fs.writeFileSync(targetPath, buffer);
-    res.status(201).json({ url: `/uploads/${filename}` });
   });
 
   // Vite Dev Middleware or Production Static Fallback
