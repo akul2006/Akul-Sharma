@@ -26,7 +26,7 @@ export function ProjectsManagerModule({
 }: {
   initial: ProjectItem[];
   saving: boolean;
-  onSave: (next: ProjectItem[]) => Promise<void>;
+  onSave: (next: ProjectItem[]) => Promise<ProjectItem[]>;
 }) {
   const [projects, setProjects] = useState<ProjectItem[]>(initial);
   const [editingId, setEditingId] = useState<string>(initial[0]?.id ?? '');
@@ -114,15 +114,24 @@ export function ProjectsManagerModule({
   };
 
   const handleDelete = async (id: string) => {
+    if (saving) return;
     setValidationError(null);
     const next = projects.filter((p) => p.id !== id);
-    setProjects(next);
-    setConfirmDeleteId(null);
-    if (editingId === id) setEditingId(next[0]?.id ?? '');
-    await onSave(next);
+    try {
+      const saved = await onSave(next);
+      setProjects(saved);
+      setConfirmDeleteId(null);
+      if (editingId === id) setEditingId(saved[0]?.id ?? '');
+    } catch (err) {
+      setConfirmDeleteId(null);
+      setValidationError(
+        err instanceof Error ? err.message : 'Failed to delete project. Existing record was preserved.'
+      );
+    }
   };
 
   const handleSaveAll = async () => {
+    if (saving) return;
     setValidationError(null);
 
     if (featuredCount > MAX_FEATURED_PROJECTS) {
@@ -190,8 +199,20 @@ export function ProjectsManagerModule({
       });
     }
 
-    setProjects(cleanedProjects);
-    await onSave(cleanedProjects);
+    const selectedIndex = cleanedProjects.findIndex((p) => p.id === editingId);
+    try {
+      const saved = await onSave(cleanedProjects);
+      setProjects(saved);
+      if (selectedIndex >= 0 && saved[selectedIndex]) {
+        setEditingId(saved[selectedIndex].id);
+      } else if (editingId && !saved.some((p) => p.id === editingId)) {
+        setEditingId(saved[0]?.id ?? '');
+      }
+    } catch (err) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Failed to save projects. Please try again.'
+      );
+    }
   };
 
   const selectedGithubInvalid =
@@ -386,15 +407,17 @@ export function ProjectsManagerModule({
                   <span className="text-xs text-red-600 dark:text-red-400">Delete permanently?</span>
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => handleDelete(selected.id)}
-                    className="px-3 py-1.5 rounded bg-red-600 text-white text-xs font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded bg-red-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    Confirm Delete
+                    {saving ? 'Deleting...' : 'Confirm Delete'}
                   </button>
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => setConfirmDeleteId(null)}
-                    className="px-3 py-1.5 rounded border text-xs cursor-pointer"
+                    className="px-3 py-1.5 rounded border text-xs cursor-pointer disabled:opacity-50"
                     style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-secondary)' }}
                   >
                     Cancel
@@ -403,8 +426,9 @@ export function ProjectsManagerModule({
               ) : (
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setConfirmDeleteId(selected.id)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400 cursor-pointer disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Delete Project
                 </button>

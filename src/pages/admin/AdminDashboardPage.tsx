@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Award,
@@ -93,6 +93,7 @@ export function AdminDashboardPage() {
   const [adminData, setAdminData] = useState<AdminPortfolioPayload | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   useDocumentMeta({
@@ -127,25 +128,50 @@ export function AdminDashboardPage() {
   const handleSaveSection = async <K extends keyof PortfolioState>(
     section: K,
     nextValue: PortfolioState[K]
-  ) => {
-    if (!token) return;
+  ): Promise<PortfolioState[K]> => {
+    if (!token) {
+      throw new Error('Administrator session expired. Please sign in again.');
+    }
+    if (savingRef.current) {
+      throw new Error('Another save operation is already in progress.');
+    }
+    savingRef.current = true;
     setSaving(true);
     setToast(null);
     try {
-      const updatedPublic = await portfolioService.updateSection(section, nextValue, token);
-      applyPublicPortfolioUpdate(updatedPublic);
-      setAdminData((prev) => (prev ? { ...prev, [section]: nextValue } : prev));
+      const { data: savedSection, publicPortfolio } = await portfolioService.updateSection(
+        section,
+        nextValue,
+        token
+      );
+      applyPublicPortfolioUpdate(publicPortfolio);
+      setAdminData((prev) => (prev ? { ...prev, [section]: savedSection } : prev));
       setToast({
         type: 'success',
         message: 'Changes saved and published live to the public website.',
       });
+      return savedSection;
     } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to persist changes.';
       setToast({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Failed to persist changes.',
+        message,
       });
+      throw err instanceof Error ? err : new Error(message);
     } finally {
+      savingRef.current = false;
       setSaving(false);
+    }
+  };
+
+  const handleSaveVoid = async <K extends keyof PortfolioState>(
+    section: K,
+    nextValue: PortfolioState[K]
+  ): Promise<void> => {
+    try {
+      await handleSaveSection(section, nextValue);
+    } catch {
+      // Error toast is already displayed by handleSaveSection
     }
   };
 
@@ -371,7 +397,7 @@ export function AdminDashboardPage() {
                 <ProfileManagerModule
                   initial={adminData.profile}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('profile', next)}
+                  onSave={(next) => handleSaveVoid('profile', next)}
                 />
               )}
               {activeModule === 'hero' && (
@@ -379,7 +405,7 @@ export function AdminDashboardPage() {
                   initial={adminData.hero}
                   profile={adminData.profile}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('hero', next)}
+                  onSave={(next) => handleSaveVoid('hero', next)}
                 />
               )}
               {activeModule === 'projects' && (
@@ -400,49 +426,49 @@ export function AdminDashboardPage() {
                 <EducationManagerModule
                   initial={adminData.education}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('education', next)}
+                  onSave={(next) => handleSaveVoid('education', next)}
                 />
               )}
               {activeModule === 'achievements' && (
                 <AchievementsManagerModule
                   initial={adminData.achievements}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('achievements', next)}
+                  onSave={(next) => handleSaveVoid('achievements', next)}
                 />
               )}
               {activeModule === 'certifications' && (
                 <CertificationsManagerModule
                   initial={adminData.certifications}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('certifications', next)}
+                  onSave={(next) => handleSaveVoid('certifications', next)}
                 />
               )}
               {activeModule === 'skills' && (
                 <SkillsManagerModule
                   initial={adminData.skills}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('skills', next)}
+                  onSave={(next) => handleSaveVoid('skills', next)}
                 />
               )}
               {activeModule === 'learning' && (
                 <LearningInterestsManagerModule
                   initial={adminData.learningInterests ?? []}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('learningInterests', next)}
+                  onSave={(next) => handleSaveVoid('learningInterests', next)}
                 />
               )}
               {activeModule === 'social' && (
                 <SocialLinksManagerModule
                   initial={adminData.socialLinks}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('socialLinks', next)}
+                  onSave={(next) => handleSaveVoid('socialLinks', next)}
                 />
               )}
               {activeModule === 'appearance' && (
                 <AppearanceStudioModule
                   initial={adminData.siteSettings}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('siteSettings', next)}
+                  onSave={(next) => handleSaveVoid('siteSettings', next)}
                 />
               )}
               {activeModule === 'settings' && (
@@ -451,7 +477,7 @@ export function AdminDashboardPage() {
                   inquiries={adminData.inquiries}
                   persistenceMode={adminData.persistenceMode}
                   saving={saving}
-                  onSave={(next) => handleSaveSection('siteSettings', next)}
+                  onSave={(next) => handleSaveVoid('siteSettings', next)}
                   onDeleteInquiry={handleDeleteInquiry}
                 />
               )}

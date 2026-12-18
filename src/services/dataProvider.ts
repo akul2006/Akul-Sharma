@@ -22,6 +22,11 @@ export interface ContactSubmissionResult {
   message: string;
 }
 
+export interface UpdateSectionResult<K extends keyof PortfolioState> {
+  data: PortfolioState[K];
+  publicPortfolio: PortfolioState;
+}
+
 export interface PortfolioDataProvider {
   getPublicPortfolio(): Promise<PublicPortfolioResponse>;
   submitContactInquiry(payload: ContactSubmissionPayload): Promise<ContactSubmissionResult>;
@@ -30,7 +35,7 @@ export interface PortfolioDataProvider {
     section: K,
     data: PortfolioState[K],
     token: string
-  ): Promise<PortfolioState>;
+  ): Promise<UpdateSectionResult<K>>;
   uploadImage(dataUrl: string, token: string): Promise<string>;
   deleteInquiry(id: string, token: string): Promise<void>;
 }
@@ -77,7 +82,7 @@ class ApiDataProvider implements PortfolioDataProvider {
     section: K,
     data: PortfolioState[K],
     token: string
-  ): Promise<PortfolioState> {
+  ): Promise<UpdateSectionResult<K>> {
     const res = await fetch(`/api/admin/portfolio/${section}`, {
       method: 'PUT',
       headers: {
@@ -90,7 +95,14 @@ class ApiDataProvider implements PortfolioDataProvider {
     if (!res.ok) {
       throw new Error((json as { error?: string }).error || 'Failed to save changes.');
     }
-    return (json as { publicPortfolio: PortfolioState }).publicPortfolio;
+    const payload = json as {
+      data?: PortfolioState[K];
+      publicPortfolio: PortfolioState;
+    };
+    return {
+      data: payload.data ?? data,
+      publicPortfolio: payload.publicPortfolio,
+    };
   }
 
   async uploadImage(dataUrl: string, token: string): Promise<string> {
