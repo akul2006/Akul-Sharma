@@ -18,19 +18,31 @@ import {
 } from './server/auth.ts';
 import {
   ensureStorageDirs,
-  getPublicPortfolio,
   readDatabase,
   UPLOADS_DIR,
   writeDatabase,
 } from './server/store.ts';
+import {
+  createPortfolioRepository,
+  RepositoryError,
+  toStableUuid,
+  type PersistenceMode,
+} from './server/portfolioRepository.ts';
 import type {
   AchievementItem,
   AndroidAppItem,
   CertificationItem,
   ContentStatus,
+  EducationItem,
+  HeroConfig,
   PortfolioState,
+  ProfileData,
   ProjectCategory,
   ProjectItem,
+  SiteSettings,
+  SocialLinks,
+  ThemeMode,
+  VibgyorPresetId,
 } from './src/types/portfolio.ts';
 
 dotenv.config();
@@ -70,6 +82,23 @@ const VALID_PROJECT_CATEGORIES: ProjectCategory[] = [
 ];
 
 const VALID_CONTENT_STATUSES: ContentStatus[] = ['draft', 'published', 'archived', 'placeholder'];
+const VALID_THEME_MODES: ThemeMode[] = ['dark', 'light', 'multicolor', 'vibgyor'];
+const VALID_VIBGYOR_PRESETS: VibgyorPresetId[] = [
+  'violet',
+  'indigo',
+  'blue',
+  'green',
+  'yellow',
+  'orange',
+  'red',
+];
+const VALID_HERO_POSITIONS: HeroConfig['photoObjectPosition'][] = [
+  'center top',
+  'center center',
+  'center bottom',
+  'left center',
+  'right center',
+];
 const VALID_ACHIEVEMENT_CATEGORIES: AchievementItem['category'][] = [
   'Hackathon',
   'Academic',
@@ -122,10 +151,13 @@ function isSafeMediaUrl(url: string): boolean {
   return isSafeExternalUrl(trimmed);
 }
 
-function getPersistenceMode(): 'prototype-local' | 'supabase' {
-  const url = process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_ANON_KEY?.trim() || process.env.VITE_SUPABASE_ANON_KEY?.trim();
-  return url && key ? 'supabase' : 'prototype-local';
+function handleRepositoryError(res: express.Response, err: unknown, fallbackMessage: string): void {
+  if (err instanceof RepositoryError) {
+    res.status(err.statusCode).json({ error: err.message });
+    return;
+  }
+  const message = err instanceof Error ? err.message : fallbackMessage;
+  res.status(500).json({ error: message || fallbackMessage });
 }
 
 function getBaseUrl(req: express.Request): string {
@@ -140,6 +172,8 @@ function getBaseUrl(req: express.Request): string {
 
 async function startServer() {
   ensureStorageDirs();
+  const repo = createPortfolioRepository();
+  const getPersistenceMode = (): PersistenceMode => repo.mode;
   const app = express();
   app.set('trust proxy', true);
   app.use(express.json({ limit: '8mb' }));
@@ -168,38 +202,45 @@ async function startServer() {
     );
   });
 
-  app.get('/sitemap.xml', (req, res) => {
-    const baseUrl = getBaseUrl(req);
-    const db = readDatabase();
-    const pub = getPublicPortfolio(db.portfolio);
-    const staticRoutes = ['/', '/about', '/projects', '/android-lab', '/achievements', '/contact'];
-    const projectRoutes = pub.projects.map((p) => `/projects/${encodeURIComponent(p.slug)}`);
-    const appRoutes = pub.androidApps.map((a) => `/android-lab/${encodeURIComponent(a.slug)}`);
-    const urls = [...staticRoutes, ...projectRoutes, ...appRoutes]
-      .map(
-        (route) =>
-          `  <url>\n    <loc>${baseUrl}${route}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`
-      )
-      .join('\n');
+  app.get('/sitemap.xml', async (req, res) => {
+    try {
+      const baseUrl = getBaseUrl(req);
+      const pub = await repo.getPublicPortfolio();
+      const staticRoutes = ['/', '/about', '/projects', '/android-lab', '/achievements', '/contact'];
+      const projectRoutes = pub.projects.map((p) => `/projects/${encodeURIComponent(p.slug)}`);
+      const appRoutes = pub.androidApps.map((a) => `/android-lab/${encodeURIComponent(a.slug)}`);
+      const urls = [...staticRoutes, ...projectRoutes, ...appRoutes]
+        .map(
+          (route) =>
+            `  <url>\n    <loc>${baseUrl}${route}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`
+        )
+        .join('\n');
 
-    res
-      .type('application/xml')
-      .send(
-        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`
-      );
+      res
+        .type('application/xml')
+        .send(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`
+        );
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to generate sitemap.');
+    }
   });
 
   // Public Portfolio API
-  app.get('/api/portfolio', (_req, res) => {
-    const db = readDatabase();
-    res.json({
-      portfolio: getPublicPortfolio(db.portfolio),
-      persistenceMode: getPersistenceMode(),
-    });
+  app.get('/api/portfolio', async (_req, res) => {
+    try {
+      const portfolio = await repo.getPublicPortfolio();
+      res.json({
+        portfolio,
+        persistenceMode: getPersistenceMode(),
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to load portfolio content.');
+    }
   });
 
-  // Public Contact Form (Prototype Inquiry Capture)
-  app.post('/api/contact', (req, res) => {
+  // Public Contact Form
+  app.post('/api/contact', async (req, res) => {
     const { name, email, subject, message } = req.body ?? {};
     if (!isSafeString(name, 120) || name.trim().length < 2) {
       res.status(400).json({ error: 'Please provide your name (at least 2 characters).' });
@@ -215,7 +256,6 @@ async function startServer() {
     }
     const cleanSubject = isSafeString(subject, 200) ? subject.trim() : 'Portfolio Inquiry';
 
-    const db = readDatabase();
     const inquiry = {
       id: crypto.randomUUID(),
       name: name.trim(),
@@ -223,23 +263,28 @@ async function startServer() {
       subject: cleanSubject || 'Portfolio Inquiry',
       message: message.trim(),
       createdAt: new Date().toISOString(),
-      prototypeCaptured: true,
+      prototypeCaptured: repo.mode === 'prototype-local',
     };
-    db.inquiries.unshift(inquiry);
-    db.inquiries = db.inquiries.slice(0, 100);
-    writeDatabase(db);
 
-    res.status(201).json({
-      ok: true,
-      prototypeMode: true,
-      message:
-        'Prototype Mode: Your inquiry was recorded in the local administrative inbox (email delivery is not connected).',
-    });
+    try {
+      await repo.addContactInquiry(inquiry);
+      const isPrototype = repo.mode === 'prototype-local';
+      res.status(201).json({
+        ok: true,
+        prototypeMode: isPrototype,
+        message: isPrototype
+          ? 'Prototype Mode: Your inquiry was recorded in the local administrative inbox (email delivery is not connected).'
+          : 'Your inquiry has been recorded in the administrative inbox.',
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to save contact inquiry.');
+    }
   });
 
   // Admin Auth Routes
   app.get('/api/auth/status', (req, res) => {
-    const authMode = getAuthMode();
+    const authMode =
+      repo.mode === 'supabase' && !getEnvAdminPasscode() ? 'env' : getAuthMode();
     const token = extractBearerToken(req);
     const authenticated = Boolean(token && verifySessionToken(token));
     res.json({
@@ -250,6 +295,12 @@ async function startServer() {
   });
 
   app.post('/api/auth/claim', (req, res) => {
+    if (repo.mode === 'supabase' && !getEnvAdminPasscode()) {
+      res.status(503).json({
+        error: 'ADMIN_PASSCODE must be configured in the server environment when Supabase persistence is active.',
+      });
+      return;
+    }
     if (getAuthMode() !== 'unclaimed') {
       res.status(409).json({ error: 'Administrator credentials are already configured.' });
       return;
@@ -285,6 +336,12 @@ async function startServer() {
       res.json({ token: issueSessionToken(), authMode: 'env' });
       return;
     }
+    if (repo.mode === 'supabase') {
+      res.status(503).json({
+        error: 'ADMIN_PASSCODE must be configured in the server environment when Supabase persistence is active.',
+      });
+      return;
+    }
 
     const db = readDatabase();
     if (!db.adminCredentialHash) {
@@ -305,16 +362,20 @@ async function startServer() {
   });
 
   // Protected Admin Portfolio Routes
-  app.get('/api/admin/portfolio', requireAdmin, (_req, res) => {
-    const db = readDatabase();
-    res.json({
-      ...db.portfolio,
-      inquiries: db.inquiries,
-      persistenceMode: getPersistenceMode(),
-    });
+  app.get('/api/admin/portfolio', requireAdmin, async (_req, res) => {
+    try {
+      const { portfolio, inquiries } = await repo.getAdminPortfolio();
+      res.json({
+        ...portfolio,
+        inquiries,
+        persistenceMode: getPersistenceMode(),
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to load admin portfolio.');
+    }
   });
 
-  app.put('/api/admin/portfolio/:section', requireAdmin, (req, res) => {
+  app.put('/api/admin/portfolio/:section', requireAdmin, async (req, res) => {
     const section = req.params.section as keyof PortfolioState;
     if (!VALID_SECTIONS.includes(section)) {
       res.status(400).json({ error: 'Invalid portfolio section.' });
@@ -351,10 +412,7 @@ async function startServer() {
           .toLowerCase()
           .replace(/[^a-z0-9-]+/g, '-')
           .replace(/(^-|-$)/g, '');
-        const id =
-          typeof item.id === 'string' && item.id.trim()
-            ? item.id.trim().slice(0, 100)
-            : `proj-${Date.now()}-${i}`;
+        const id = toStableUuid(item.id, 'projects');
         const shortDescription =
           typeof item.shortDescription === 'string' ? item.shortDescription.trim() : '';
         const detailedDescription =
@@ -508,10 +566,7 @@ async function startServer() {
           .toLowerCase()
           .replace(/[^a-z0-9-]+/g, '-')
           .replace(/(^-|-$)/g, '');
-        const id =
-          typeof item.id === 'string' && item.id.trim()
-            ? item.id.trim().slice(0, 100)
-            : `android-${Date.now()}-${i}`;
+        const id = toStableUuid(item.id, 'androidApps');
         const iconUrl = typeof item.iconUrl === 'string' ? item.iconUrl.trim() : '';
         const shortIntroduction =
           typeof item.shortIntroduction === 'string' ? item.shortIntroduction.trim() : '';
@@ -649,7 +704,7 @@ async function startServer() {
         const iconKey = typeof item.iconKey === 'string' && item.iconKey.trim() ? item.iconKey.trim().slice(0, 40) : 'code';
         const levelLabel = typeof item.levelLabel === 'string' ? item.levelLabel.trim() : '';
         const description = typeof item.description === 'string' ? item.description.trim() : '';
-        const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 80) : `sk-${Date.now()}-${i}`;
+        const id = toStableUuid(item.id, 'skills');
         if (!name || name.length > 80) {
           res.status(400).json({ error: 'Each technology name must be between 1 and 80 characters.' });
           return;
@@ -701,7 +756,7 @@ async function startServer() {
         }
         const title = typeof item.title === 'string' ? item.title.trim() : '';
         const description = typeof item.description === 'string' ? item.description.trim() : '';
-        const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 80) : `li-${Date.now()}-${i}`;
+        const id = toStableUuid(item.id, 'learningInterests');
         if (!title || title.length > 120) {
           res.status(400).json({ error: 'Each learning topic title must be between 1 and 120 characters.' });
           return;
@@ -739,10 +794,7 @@ async function startServer() {
           res.status(400).json({ error: 'Each achievement entry must be an object.' });
           return;
         }
-        const id =
-          typeof item.id === 'string' && item.id.trim()
-            ? item.id.trim().slice(0, 100)
-            : `ach-${Date.now()}-${i}`;
+        const id = toStableUuid(item.id, 'achievements');
         const title = typeof item.title === 'string' ? item.title.trim() : '';
         const category = item.category as AchievementItem['category'];
         const dateLabel = typeof item.dateLabel === 'string' ? item.dateLabel.trim() : '';
@@ -821,10 +873,7 @@ async function startServer() {
           res.status(400).json({ error: 'Each certification entry must be an object.' });
           return;
         }
-        const id =
-          typeof item.id === 'string' && item.id.trim()
-            ? item.id.trim().slice(0, 100)
-            : `cert-${Date.now()}-${i}`;
+        const id = toStableUuid(item.id, 'certifications');
         const name = typeof item.name === 'string' ? item.name.trim() : '';
         const issuingOrganization =
           typeof item.issuingOrganization === 'string' ? item.issuingOrganization.trim() : '';
@@ -888,27 +937,282 @@ async function startServer() {
       sanitizedPayload = cleanedCertifications;
     }
 
-    const db = readDatabase();
-    const nextPortfolio: PortfolioState = {
-      ...db.portfolio,
-      [section]: sanitizedPayload,
-    };
-    db.portfolio = nextPortfolio;
-    writeDatabase(db);
-    res.json({
-      ok: true,
-      section,
-      data: db.portfolio[section],
-      publicPortfolio: getPublicPortfolio(db.portfolio),
-    });
+    if (section === 'profile') {
+      const item = payload as Record<string, unknown>;
+      const displayName = typeof item.displayName === 'string' ? item.displayName.trim() : '';
+      const primaryTagline = typeof item.primaryTagline === 'string' ? item.primaryTagline.trim() : '';
+      const supportingTagline = typeof item.supportingTagline === 'string' ? item.supportingTagline.trim() : '';
+      const roleLabel = typeof item.roleLabel === 'string' ? item.roleLabel.trim() : '';
+      const shortIntroduction = typeof item.shortIntroduction === 'string' ? item.shortIntroduction.trim() : '';
+      const location = typeof item.location === 'string' ? item.location.trim() : '';
+      const profilePhotoUrl = typeof item.profilePhotoUrl === 'string' ? item.profilePhotoUrl.trim() : '';
+      const profilePhotoAlt = typeof item.profilePhotoAlt === 'string' ? item.profilePhotoAlt.trim() : '';
+
+      if (!displayName || displayName.length > 120) {
+        res.status(400).json({ error: 'Display name must be between 1 and 120 characters.' });
+        return;
+      }
+      if (!primaryTagline || primaryTagline.length > 200) {
+        res.status(400).json({ error: 'Primary tagline must be between 1 and 200 characters.' });
+        return;
+      }
+      if (!supportingTagline || supportingTagline.length > 240) {
+        res.status(400).json({ error: 'Supporting tagline must be between 1 and 240 characters.' });
+        return;
+      }
+      if (roleLabel.length > 120 || shortIntroduction.length > 1000 || location.length > 160 || profilePhotoAlt.length > 240) {
+        res.status(400).json({ error: 'One or more profile fields exceed maximum allowed length.' });
+        return;
+      }
+      if (profilePhotoUrl.length > 1000 || !isSafeMediaUrl(profilePhotoUrl)) {
+        res.status(400).json({ error: 'Profile photo URL is invalid.' });
+        return;
+      }
+
+      const rawBio = (item.biography && typeof item.biography === 'object'
+        ? item.biography
+        : {}) as Record<string, unknown>;
+      const journeyStages = Array.isArray(rawBio.journeyStages)
+        ? rawBio.journeyStages
+            .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+            .map((s, idx) => ({
+              id: typeof s.id === 'string' && s.id.trim() ? s.id.trim().slice(0, 80) : `stage-${idx + 1}`,
+              stageLabel: typeof s.stageLabel === 'string' ? s.stageLabel.trim().slice(0, 80) : '',
+              title: typeof s.title === 'string' ? s.title.trim().slice(0, 160) : '',
+              description: typeof s.description === 'string' ? s.description.trim().slice(0, 2000) : '',
+            }))
+        : [];
+
+      const cleanedProfile: ProfileData = {
+        displayName,
+        primaryTagline,
+        supportingTagline,
+        roleLabel,
+        shortIntroduction,
+        biography: {
+          introduction: typeof rawBio.introduction === 'string' ? rawBio.introduction.trim().slice(0, 4000) : '',
+          academicBackground: typeof rawBio.academicBackground === 'string' ? rawBio.academicBackground.trim().slice(0, 4000) : '',
+          technologyInterests: typeof rawBio.technologyInterests === 'string' ? rawBio.technologyInterests.trim().slice(0, 4000) : '',
+          developmentJourney: typeof rawBio.developmentJourney === 'string' ? rawBio.developmentJourney.trim().slice(0, 4000) : '',
+          journeyStages,
+          problemSolvingMindset: typeof rawBio.problemSolvingMindset === 'string' ? rawBio.problemSolvingMindset.trim().slice(0, 4000) : '',
+          currentLearningGoals: typeof rawBio.currentLearningGoals === 'string' ? rawBio.currentLearningGoals.trim().slice(0, 4000) : '',
+          futureAmbitions: typeof rawBio.futureAmbitions === 'string' ? rawBio.futureAmbitions.trim().slice(0, 4000) : '',
+        },
+        location,
+        profilePhotoUrl,
+        profilePhotoAlt,
+        updatedAt: new Date().toISOString(),
+      };
+      sanitizedPayload = cleanedProfile;
+    }
+
+    if (section === 'hero') {
+      const item = payload as Record<string, unknown>;
+      const photoUrl = typeof item.photoUrl === 'string' ? item.photoUrl.trim() : '';
+      const photoAlt = typeof item.photoAlt === 'string' ? item.photoAlt.trim() : '';
+      const photoObjectPosition = item.photoObjectPosition as HeroConfig['photoObjectPosition'];
+      const primaryCtaLabel = typeof item.primaryCtaLabel === 'string' ? item.primaryCtaLabel.trim() : '';
+      const primaryCtaLink = typeof item.primaryCtaLink === 'string' ? item.primaryCtaLink.trim() : '';
+      const secondaryCtaLabel = typeof item.secondaryCtaLabel === 'string' ? item.secondaryCtaLabel.trim() : '';
+      const secondaryCtaLink = typeof item.secondaryCtaLink === 'string' ? item.secondaryCtaLink.trim() : '';
+
+      if (photoUrl.length > 1000 || !isSafeMediaUrl(photoUrl)) {
+        res.status(400).json({ error: 'Hero photo URL is invalid.' });
+        return;
+      }
+      if (photoAlt.length > 240 || primaryCtaLabel.length > 80 || secondaryCtaLabel.length > 80) {
+        res.status(400).json({ error: 'One or more hero text fields exceed maximum allowed length.' });
+        return;
+      }
+      if (!isSafeMediaUrl(primaryCtaLink) || !isSafeMediaUrl(secondaryCtaLink)) {
+        res.status(400).json({ error: 'Hero CTA link must be a safe relative path or http(s) URL.' });
+        return;
+      }
+
+      const cleanedHero: HeroConfig = {
+        photoUrl,
+        photoAlt,
+        photoObjectPosition: VALID_HERO_POSITIONS.includes(photoObjectPosition)
+          ? photoObjectPosition
+          : 'center top',
+        primaryCtaLabel,
+        primaryCtaLink: primaryCtaLink || '/projects',
+        secondaryCtaLabel,
+        secondaryCtaLink: secondaryCtaLink || '/about',
+        showPortrait: typeof item.showPortrait === 'boolean' ? item.showPortrait : true,
+        updatedAt: new Date().toISOString(),
+      };
+      sanitizedPayload = cleanedHero;
+    }
+
+    if (section === 'education') {
+      if (!Array.isArray(payload)) {
+        res.status(400).json({ error: 'Education payload must be a list.' });
+        return;
+      }
+      const cleanedEducation: EducationItem[] = [];
+      for (let i = 0; i < payload.length; i += 1) {
+        const item = payload[i] as Record<string, unknown> | null;
+        if (!item || typeof item !== 'object') {
+          res.status(400).json({ error: 'Each education entry must be an object.' });
+          return;
+        }
+        const degree = typeof item.degree === 'string' ? item.degree.trim() : '';
+        const branch = typeof item.branch === 'string' ? item.branch.trim() : '';
+        const institution = typeof item.institution === 'string' ? item.institution.trim() : '';
+        const academicYear = typeof item.academicYear === 'string' ? item.academicYear.trim() : '';
+        const cgpa = typeof item.cgpa === 'string' ? item.cgpa.trim() : '';
+        const sgpa = typeof item.sgpa === 'string' ? item.sgpa.trim() : '';
+        const notes = typeof item.notes === 'string' ? item.notes.trim() : '';
+
+        if (!degree || degree.length > 160) {
+          res.status(400).json({ error: 'Each education degree must be between 1 and 160 characters.' });
+          return;
+        }
+        if (!branch || branch.length > 160) {
+          res.status(400).json({ error: 'Each education branch must be between 1 and 160 characters.' });
+          return;
+        }
+        if (institution.length > 200 || academicYear.length > 80 || cgpa.length > 40 || sgpa.length > 40 || notes.length > 2000) {
+          res.status(400).json({ error: `One or more fields for "${degree}" exceed maximum length.` });
+          return;
+        }
+        cleanedEducation.push({
+          id: toStableUuid(item.id, 'education'),
+          degree,
+          branch,
+          institution,
+          academicYear,
+          cgpa,
+          sgpa,
+          isCurrent: Boolean(item.isCurrent),
+          notes,
+          orderIndex: typeof item.orderIndex === 'number' && Number.isFinite(item.orderIndex) ? item.orderIndex : i + 1,
+        });
+      }
+      sanitizedPayload = cleanedEducation;
+    }
+
+    if (section === 'socialLinks') {
+      const item = payload as Record<string, unknown>;
+      const linkedin = typeof item.linkedin === 'string' ? item.linkedin.trim() : '';
+      const github = typeof item.github === 'string' ? item.github.trim() : '';
+      const email = typeof item.email === 'string' ? item.email.trim() : '';
+
+      if (linkedin.length > 500 || (linkedin && !isSafeExternalUrl(linkedin))) {
+        res.status(400).json({ error: 'LinkedIn URL must be a valid http:// or https:// URL.' });
+        return;
+      }
+      if (github.length > 500 || (github && !isSafeExternalUrl(github))) {
+        res.status(400).json({ error: 'GitHub URL must be a valid http:// or https:// URL.' });
+        return;
+      }
+      if (email.length > 180 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+        res.status(400).json({ error: 'Contact email address is invalid.' });
+        return;
+      }
+
+      const rawAdditional = Array.isArray(item.additionalLinks) ? item.additionalLinks : [];
+      const additionalLinks: SocialLinks['additionalLinks'] = [];
+      for (let i = 0; i < rawAdditional.length; i += 1) {
+        const link = rawAdditional[i] as Record<string, unknown> | null;
+        if (!link || typeof link !== 'object') continue;
+        const label = typeof link.label === 'string' ? link.label.trim() : '';
+        const url = typeof link.url === 'string' ? link.url.trim() : '';
+        if (!label || label.length > 80) {
+          res.status(400).json({ error: 'Each additional social link label must be between 1 and 80 characters.' });
+          return;
+        }
+        if (!url || url.length > 500 || !isSafeExternalUrl(url)) {
+          res.status(400).json({ error: `URL for "${label}" must be a valid http:// or https:// URL.` });
+          return;
+        }
+        additionalLinks.push({
+          id: typeof link.id === 'string' && link.id.trim() ? link.id.trim().slice(0, 80) : crypto.randomUUID(),
+          label,
+          url,
+        });
+      }
+
+      const cleanedSocial: SocialLinks = {
+        linkedin,
+        github,
+        email,
+        additionalLinks,
+      };
+      sanitizedPayload = cleanedSocial;
+    }
+
+    if (section === 'siteSettings') {
+      const item = payload as Record<string, unknown>;
+      const siteTitle = typeof item.siteTitle === 'string' ? item.siteTitle.trim() : '';
+      const tagline = typeof item.tagline === 'string' ? item.tagline.trim() : '';
+      const metaDescription = typeof item.metaDescription === 'string' ? item.metaDescription.trim() : '';
+      const canonicalDomainNote = typeof item.canonicalDomainNote === 'string' ? item.canonicalDomainNote.trim() : '';
+      const contactFormNote = typeof item.contactFormNote === 'string' ? item.contactFormNote.trim() : '';
+      const defaultTheme = item.defaultTheme as ThemeMode;
+      const vibgyorPreset = item.vibgyorPreset as VibgyorPresetId;
+
+      if (!siteTitle || siteTitle.length > 160) {
+        res.status(400).json({ error: 'Site title must be between 1 and 160 characters.' });
+        return;
+      }
+      if (!tagline || tagline.length > 200) {
+        res.status(400).json({ error: 'Site tagline must be between 1 and 200 characters.' });
+        return;
+      }
+      if (metaDescription.length > 500 || canonicalDomainNote.length > 300 || contactFormNote.length > 500) {
+        res.status(400).json({ error: 'One or more site settings text fields exceed maximum allowed length.' });
+        return;
+      }
+      if (!VALID_THEME_MODES.includes(defaultTheme)) {
+        res.status(400).json({ error: 'Invalid default theme mode.' });
+        return;
+      }
+      if (!VALID_VIBGYOR_PRESETS.includes(vibgyorPreset)) {
+        res.status(400).json({ error: 'Invalid VIBGYOR color preset.' });
+        return;
+      }
+
+      const cleanedSettings: SiteSettings = {
+        siteTitle,
+        tagline,
+        metaDescription,
+        canonicalDomainNote,
+        defaultTheme,
+        vibgyorPreset,
+        showAndroidLabInNav: Boolean(item.showAndroidLabInNav),
+        showCertificationsSection: Boolean(item.showCertificationsSection),
+        contactFormNote,
+        updatedAt: new Date().toISOString(),
+      };
+      sanitizedPayload = cleanedSettings;
+    }
+
+    try {
+      const result = await repo.updateSection(
+        section,
+        sanitizedPayload as PortfolioState[typeof section]
+      );
+      res.json({
+        ok: true,
+        section,
+        data: result.data,
+        publicPortfolio: result.publicPortfolio,
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, `Failed to save ${section} section.`);
+    }
   });
 
-  app.delete('/api/admin/inquiries/:id', requireAdmin, (req, res) => {
-    const id = req.params.id;
-    const db = readDatabase();
-    db.inquiries = db.inquiries.filter((inq) => inq.id !== id);
-    writeDatabase(db);
-    res.json({ ok: true });
+  app.delete('/api/admin/inquiries/:id', requireAdmin, async (req, res) => {
+    try {
+      await repo.deleteInquiry(req.params.id);
+      res.json({ ok: true });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to remove inquiry.');
+    }
   });
 
   // Admin Asset Upload Route (Data URL -> Safe Local Image or PDF Upload File)

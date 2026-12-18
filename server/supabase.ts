@@ -1,25 +1,43 @@
-
 import 'dotenv/config';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.SUPABASE_URL?.trim();
-const supabaseSecretKey =
-  process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+let cachedClient: SupabaseClient | null = null;
 
-if (!supabaseUrl || !supabaseSecretKey) {
-  throw new Error(
-    'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env'
-  );
+function getSupabaseUrl(): string {
+  return process.env.SUPABASE_URL?.trim() ?? '';
 }
 
-export const supabase = createClient(
-  supabaseUrl,
-  supabaseSecretKey,
-  {
+function getSupabaseServiceRoleKey(): string {
+  return process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+}
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(getSupabaseUrl() && getSupabaseServiceRoleKey());
+}
+
+export function getSupabaseAdminClient(): SupabaseClient {
+  if (cachedClient) {
+    return cachedClient;
+  }
+
+  const supabaseUrl = getSupabaseUrl();
+  const supabaseSecretKey = getSupabaseServiceRoleKey();
+
+  if (!supabaseUrl || !supabaseSecretKey) {
+    throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment.');
+  }
+
+  cachedClient = createClient(supabaseUrl, supabaseSecretKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
       detectSessionInUrl: false,
     },
-  }
-);
+  });
+
+  return cachedClient;
+}
+
+export const supabase: SupabaseClient | null = isSupabaseConfigured()
+  ? getSupabaseAdminClient()
+  : null;

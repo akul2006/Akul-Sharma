@@ -1,9 +1,10 @@
 
 import 'dotenv/config';
-import { supabase } from './supabase.ts';
+import { getSupabaseAdminClient } from './supabase.ts';
 
 async function testConnection() {
   console.log('Testing Supabase connection...');
+  const supabase = getSupabaseAdminClient();
 
   const { data, error } = await supabase
     .from('profiles')
