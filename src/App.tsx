@@ -7,6 +7,7 @@ import { PortfolioProvider } from './context/PortfolioContext.tsx';
 import { Navbar } from './components/layout/Navbar.tsx';
 import { Footer } from './components/layout/Footer.tsx';
 import { BackToTopButton } from './components/ui/BackToTopButton.tsx';
+import { ScrollToBottomButton } from './components/ui/ScrollToBottomButton.tsx';
 import { HomePage } from './pages/public/HomePage.tsx';
 import { AboutPage } from './pages/public/AboutPage.tsx';
 import { ProjectsPage } from './pages/public/ProjectsPage.tsx';
@@ -99,6 +100,7 @@ function PublicLayout({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <Footer />
+      <ScrollToBottomButton />
       <BackToTopButton />
     </div>
   );

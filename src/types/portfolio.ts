@@ -31,6 +31,7 @@ export interface ProfileData {
   roleLabel: string;
   shortIntroduction: string;
   biography: {
+    homeIntroduction?: string;
     introduction: string;
     academicBackground: string;
     technologyInterests: string;

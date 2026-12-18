@@ -417,6 +417,7 @@ export class SupabaseRepository implements PortfolioRepository {
       roleLabel: pRow.role_label ?? '',
       shortIntroduction: pRow.short_introduction ?? '',
       biography: {
+        homeIntroduction: rawBio.homeIntroduction ?? '',
         introduction: rawBio.introduction ?? '',
         academicBackground: rawBio.academicBackground ?? '',
         technologyInterests: rawBio.technologyInterests ?? '',

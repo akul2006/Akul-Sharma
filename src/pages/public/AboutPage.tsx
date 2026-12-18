@@ -54,7 +54,7 @@ export function AboutPage() {
           <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-14 items-center">
             <div className="order-2 lg:order-1 lg:col-span-6 flex justify-center lg:justify-start">
               <p
-                className="text-lg sm:text-xl lg:text-[22px] leading-[1.7] max-w-xl text-center lg:text-left"
+                className="text-lg sm:text-xl lg:text-[22px] leading-[1.7] max-w-xl text-center lg:text-left whitespace-pre-line"
                 style={{ color: 'var(--text-secondary)' }}
               >
                 {profile.biography.introduction}
@@ -140,7 +140,7 @@ export function AboutPage() {
                   <p className="text-base font-medium" style={{ color: 'var(--text-primary)' }}>
                     {currentEdu.institution}
                   </p>
-                  <p className="text-sm sm:text-base leading-relaxed pt-1" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="text-sm sm:text-base leading-relaxed pt-1 whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
                     {profile.biography.academicBackground}
                   </p>
                 </div>
@@ -325,7 +325,7 @@ export function AboutPage() {
               </h2>
               <div className="space-y-3">
                 {approachParagraphs.map((paragraph, idx) => (
-                  <p key={idx} className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  <p key={idx} className="text-sm sm:text-base leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
                     {paragraph}
                   </p>
                 ))}
@@ -346,12 +346,12 @@ export function AboutPage() {
                 <h2 className="font-display text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
                   Interests & Future Path
                 </h2>
-                <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
                   {profile.biography.technologyInterests}
                 </p>
               </div>
               <p
-                className="text-sm leading-relaxed pt-4 border-t"
+                className="text-sm leading-relaxed pt-4 border-t whitespace-pre-line"
                 style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-secondary)' }}
               >
                 {profile.biography.futureAmbitions}
@@ -370,7 +370,7 @@ export function AboutPage() {
             <h2 className="font-display text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
               Currently Exploring
             </h2>
-            <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-sm sm:text-base leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
               {profile.biography.currentLearningGoals}
             </p>
           </div>

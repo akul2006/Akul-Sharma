@@ -22,6 +22,7 @@ export const INITIAL_PORTFOLIO: PortfolioState = {
     shortIntroduction:
       'Personal digital identity, software engineering portfolio, and Android Development Lab of Akul Sharma — BTech Computer Technology.',
     biography: {
+      homeIntroduction: '',
       introduction: '',
       academicBackground: '',
       technologyInterests: '',

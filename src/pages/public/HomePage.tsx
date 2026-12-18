@@ -267,10 +267,16 @@ export function HomePage() {
             </div>
 
             <div className="lg:col-span-8 space-y-3">
-              <p className="text-base sm:text-[17px] leading-[1.65]" style={{ color: 'var(--text-secondary)' }}>
-                {profile.biography.introduction}
+              <p
+                className="text-base sm:text-[17px] leading-[1.65] whitespace-pre-line"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {profile.biography.homeIntroduction || profile.biography.introduction}
               </p>
-              <p className="text-base sm:text-[17px] leading-[1.65]" style={{ color: 'var(--text-secondary)' }}>
+              <p
+                className="text-base sm:text-[17px] leading-[1.65] whitespace-pre-line"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 {profile.biography.developmentJourney}
               </p>
               <p className="pt-2.5 border-t text-xs sm:text-[13px] font-mono-tabular" style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-muted)' }}>

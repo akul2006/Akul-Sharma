@@ -18,6 +18,8 @@ export function ProfileManagerModule({
     ...initial,
     biography: {
       ...initial.biography,
+      homeIntroduction:
+        initial.biography.homeIntroduction || initial.biography.introduction || '',
       journeyStages:
         initial.biography.journeyStages && initial.biography.journeyStages.length > 0
           ? initial.biography.journeyStages
@@ -217,19 +219,61 @@ export function ProfileManagerModule({
         className="rounded-2xl border p-6 space-y-4"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
       >
-        <h3 className="font-display text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
-          Editorial Biography Chapters
-        </h3>
+        <div>
+          <h3 className="font-display text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Editorial Biography Chapters
+          </h3>
+          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+            Press Enter to create new lines or paragraphs. Line breaks are preserved on the public site.
+          </p>
+        </div>
 
         {(
           [
-            ['introduction', 'Personal Introduction'],
-            ['academicBackground', 'University Background (RT-MSSU & 60:40 Model)'],
-            ['technologyInterests', 'Core Technology Interests'],
-            ['developmentJourney', 'Development Journey Summary (Homepage Preview)'],
-            ['problemSolvingMindset', 'How I Approach Work'],
-            ['currentLearningGoals', 'Currently Exploring Introduction (Generic Overview)'],
-            ['futureAmbitions', 'Future Direction & Ambitions'],
+            ['homeIntroduction', 'Homepage Introduction (01. Identity & Direction — First Paragraph)', 'Displayed on the Homepage under "Grounded in fundamentals, oriented toward building."'],
+            ['developmentJourney', 'Development Journey Summary (Homepage — Second Paragraph)', 'Displayed on the Homepage directly below the Homepage Introduction.'],
+            ['introduction', 'About Page Introduction (First Lead Paragraph)', 'Displayed at the top of the About page beside your portrait.'],
+            ['academicBackground', 'University Background (RT-MSSU & 60:40 Model)', 'Displayed in the Academic Foundation section on the About page.'],
+            ['problemSolvingMindset', 'How I Approach Work', 'Displayed in the "How I Approach Work" card on the About page.'],
+            ['currentLearningGoals', 'Currently Exploring Introduction (Generic Overview)', 'Displayed above the Currently Exploring cards on the About page.'],
+          ] as Array<[TextBiographyField, string, string]>
+        ).map(([field, label, hint]) => (
+          <div key={field} className="space-y-1.5">
+            <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              {label}
+            </label>
+            <textarea
+              rows={4}
+              value={form.biography[field] ?? ''}
+              onChange={(e) => updateBio(field, e.target.value)}
+              className="w-full p-3.5 rounded-lg border text-sm"
+              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+            />
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {hint}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {/* Interests & Future Path (About Page Card) */}
+      <div
+        className="rounded-2xl border p-6 space-y-4"
+        style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+      >
+        <div>
+          <h3 className="font-display text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
+            Interests &amp; Future Path (About Page Card)
+          </h3>
+          <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+            Powers the two-part &ldquo;Interests &amp; Future Path&rdquo; card on the About page. Line breaks are preserved.
+          </p>
+        </div>
+
+        {(
+          [
+            ['technologyInterests', 'Core Technology Interests (Top Paragraph)'],
+            ['futureAmbitions', 'Future Direction & Ambitions (Bottom Paragraph)'],
           ] as Array<[TextBiographyField, string]>
         ).map(([field, label]) => (
           <div key={field} className="space-y-1.5">
@@ -237,8 +281,8 @@ export function ProfileManagerModule({
               {label}
             </label>
             <textarea
-              rows={3}
-              value={form.biography[field]}
+              rows={4}
+              value={form.biography[field] ?? ''}
               onChange={(e) => updateBio(field, e.target.value)}
               className="w-full p-3.5 rounded-lg border text-sm"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}

@@ -1077,6 +1077,7 @@ async function startServer() {
         roleLabel,
         shortIntroduction,
         biography: {
+          homeIntroduction: typeof rawBio.homeIntroduction === 'string' ? rawBio.homeIntroduction.trim().slice(0, 4000) : '',
           introduction: typeof rawBio.introduction === 'string' ? rawBio.introduction.trim().slice(0, 4000) : '',
           academicBackground: typeof rawBio.academicBackground === 'string' ? rawBio.academicBackground.trim().slice(0, 4000) : '',
           technologyInterests: typeof rawBio.technologyInterests === 'string' ? rawBio.technologyInterests.trim().slice(0, 4000) : '',
