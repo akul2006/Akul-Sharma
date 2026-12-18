@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { apiUrl } from '../utils/apiUrl.ts';
 
 type AuthMode = 'env' | 'claimed' | 'unclaimed';
 
@@ -26,7 +27,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const headers: Record<string, string> = {};
       if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch('/api/auth/status', { headers });
+      const res = await fetch(apiUrl('/api/auth/status'), { headers });
       if (res.ok) {
         const data = (await res.json()) as {
           authMode: AuthMode;
@@ -47,7 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshStatus]);
 
   const claimPasscode = useCallback(async (passcode: string) => {
-    const res = await fetch('/api/auth/claim', {
+    const res = await fetch(apiUrl('/api/auth/claim'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
@@ -61,7 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (passcode: string) => {
-    const res = await fetch('/api/auth/login', {
+    const res = await fetch(apiUrl('/api/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
@@ -78,7 +79,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const current = token;
     setToken(null);
     if (current) {
-      await fetch('/api/auth/logout', {
+      await fetch(apiUrl('/api/auth/logout'), {
         method: 'POST',
         headers: { Authorization: `Bearer ${current}` },
       }).catch(() => undefined);

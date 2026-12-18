@@ -3,7 +3,6 @@ import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import {
   extractBearerToken,
   getAuthMode,
@@ -53,7 +52,41 @@ import type {
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+
+function parseAllowedOrigins(): Set<string> {
+  const raw =
+    process.env.CORS_ORIGINS?.trim() ||
+    process.env.FRONTEND_URL?.trim() ||
+    process.env.ALLOWED_ORIGIN?.trim() ||
+    '';
+  const origins = new Set<string>();
+  for (const part of raw.split(',')) {
+    const candidate = part.trim();
+    if (!candidate || candidate === '*') continue;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        origins.add(parsed.origin);
+      }
+    } catch {
+      // Ignore malformed origin entries
+    }
+  }
+  return origins;
+}
+
+function normalizeOriginHeader(value: string): string | null {
+  try {
+    const parsed = new URL(value.trim());
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 const ALLOWED_MIME_EXT: Record<AllowedStorageMimeType, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -182,7 +215,55 @@ async function startServer() {
   const getPersistenceMode = (): PersistenceMode => repo.mode;
   const app = express();
   app.set('trust proxy', true);
+  const allowedOrigins = parseAllowedOrigins();
+
+  app.use((req, res, next) => {
+    const rawOrigin = req.headers.origin;
+    if (!rawOrigin || typeof rawOrigin !== 'string') {
+      next();
+      return;
+    }
+
+    const requestOrigin = normalizeOriginHeader(rawOrigin);
+    if (!requestOrigin) {
+      res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+      return;
+    }
+
+    const host = req.get('host');
+    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
+    const sameOrigin = host ? `${proto}://${host}` : '';
+    if (sameOrigin && requestOrigin === sameOrigin) {
+      next();
+      return;
+    }
+
+    if (!allowedOrigins.has(requestOrigin)) {
+      res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+      return;
+    }
+
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    next();
+  });
+
   app.use(express.json({ limit: '8mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      persistenceMode: getPersistenceMode(),
+    });
+  });
 
   // Serve uploaded assets safely with strict path confinement
   app.get('/uploads/:filename', (req, res) => {
@@ -1263,6 +1344,7 @@ async function startServer() {
   // Vite Dev Middleware or Production Static Fallback
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1270,10 +1352,17 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const distIndex = path.join(distDir, 'index.html');
+    if (fs.existsSync(distDir) && fs.existsSync(distIndex)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(distIndex);
+      });
+    } else {
+      app.use((_req, res) => {
+        res.status(404).json({ error: 'Not found.' });
+      });
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {

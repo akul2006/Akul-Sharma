@@ -3,6 +3,7 @@ import type {
   ContactInquiry,
   PortfolioState,
 } from '../types/portfolio.ts';
+import { apiUrl } from '../utils/apiUrl.ts';
 
 export interface PublicPortfolioResponse {
   portfolio: PortfolioState;
@@ -47,7 +48,7 @@ export interface PortfolioDataProvider {
  */
 class ApiDataProvider implements PortfolioDataProvider {
   async getPublicPortfolio(): Promise<PublicPortfolioResponse> {
-    const res = await fetch('/api/portfolio');
+    const res = await fetch(apiUrl('/api/portfolio'));
     if (!res.ok) {
       throw new Error('Failed to load portfolio content.');
     }
@@ -55,7 +56,7 @@ class ApiDataProvider implements PortfolioDataProvider {
   }
 
   async submitContactInquiry(payload: ContactSubmissionPayload): Promise<ContactSubmissionResult> {
-    const res = await fetch('/api/contact', {
+    const res = await fetch(apiUrl('/api/contact'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -68,7 +69,7 @@ class ApiDataProvider implements PortfolioDataProvider {
   }
 
   async getAdminPortfolio(token: string): Promise<AdminPortfolioPayload> {
-    const res = await fetch('/api/admin/portfolio', {
+    const res = await fetch(apiUrl('/api/admin/portfolio'), {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) {
@@ -83,7 +84,7 @@ class ApiDataProvider implements PortfolioDataProvider {
     data: PortfolioState[K],
     token: string
   ): Promise<UpdateSectionResult<K>> {
-    const res = await fetch(`/api/admin/portfolio/${section}`, {
+    const res = await fetch(apiUrl(`/api/admin/portfolio/${section}`), {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -106,7 +107,7 @@ class ApiDataProvider implements PortfolioDataProvider {
   }
 
   async uploadImage(dataUrl: string, token: string): Promise<string> {
-    const res = await fetch('/api/admin/upload', {
+    const res = await fetch(apiUrl('/api/admin/upload'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -122,7 +123,7 @@ class ApiDataProvider implements PortfolioDataProvider {
   }
 
   async deleteInquiry(id: string, token: string): Promise<void> {
-    const res = await fetch(`/api/admin/inquiries/${encodeURIComponent(id)}`, {
+    const res = await fetch(apiUrl(`/api/admin/inquiries/${encodeURIComponent(id)}`), {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
