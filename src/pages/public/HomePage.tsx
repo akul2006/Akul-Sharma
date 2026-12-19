@@ -187,7 +187,11 @@ export function HomePage() {
                       <SafeImage
                         src={hero.photoUrl}
                         alt={hero.photoAlt || profile.profilePhotoAlt}
-                        objectPosition={hero.photoObjectPosition || 'center top'}
+                        objectPosition={
+                          !hero.photoObjectPosition || hero.photoObjectPosition === 'center top'
+                            ? '50% 20%'
+                            : hero.photoObjectPosition
+                        }
                         fallbackVariant="portrait"
                         fallbackTitle={`${profile.displayName} Portrait`}
                         loading="eager"
