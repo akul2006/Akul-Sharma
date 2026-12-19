@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { PageTransition } from '../../components/ui/MotionPrimitives.tsx';
@@ -34,7 +34,6 @@ const DISCIPLINE_SUMMARY: Array<{ category: PublicProjectCategory; summary: stri
 export function ProjectsPage() {
   const { portfolio } = usePortfolio();
   const [selectedCategory, setSelectedCategory] = useState<'All' | PublicProjectCategory>('All');
-  const [query, setQuery] = useState('');
 
   useDocumentMeta({
     title: `Projects — ${portfolio.profile.displayName}`,
@@ -61,24 +60,14 @@ export function ProjectsPage() {
     [featuredProjects]
   );
 
-  const isUnfilteredView = selectedCategory === 'All' && query.trim().length === 0;
+  const isUnfilteredView = selectedCategory === 'All';
 
   const visibleAllProjects = useMemo(() => {
-    const q = query.trim().toLowerCase();
     if (isUnfilteredView) {
       return eligibleProjects.filter((proj) => !featuredIdSet.has(proj.id));
     }
-    return eligibleProjects.filter((proj) => {
-      const catMatch = selectedCategory === 'All' || proj.category === selectedCategory;
-      if (!catMatch) return false;
-      if (!q) return true;
-      return (
-        proj.title.toLowerCase().includes(q) ||
-        proj.shortDescription.toLowerCase().includes(q) ||
-        proj.techStack.some((t) => t.toLowerCase().includes(q))
-      );
-    });
-  }, [eligibleProjects, featuredIdSet, isUnfilteredView, selectedCategory, query]);
+    return eligibleProjects.filter((proj) => proj.category === selectedCategory);
+  }, [eligibleProjects, featuredIdSet, isUnfilteredView, selectedCategory]);
 
   const featuredGridClass =
     featuredProjects.length === 1
@@ -115,92 +104,80 @@ export function ProjectsPage() {
               </p>
             </div>
 
-            <div
-              className="pt-8 border-t grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8"
-              style={{ borderColor: 'var(--border-hairline)' }}
-            >
-              {DISCIPLINE_SUMMARY.map((item) => {
-                const count = categoryCounts[item.category];
-                return (
-                  <div key={item.category} className="space-y-1.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h2 className="font-display text-sm sm:text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {item.category}
-                      </h2>
-                      <span
-                        className="text-xs font-mono-tabular shrink-0"
-                        style={{ color: count > 0 ? 'var(--accent-primary)' : 'var(--text-muted)' }}
-                      >
-                        {count}
-                      </span>
+            <div className="pt-8 border-t space-y-5" style={{ borderColor: 'var(--border-hairline)' }}>
+              <h2
+                className="font-display text-xl sm:text-2xl font-bold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Project Overview
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8">
+                {DISCIPLINE_SUMMARY.map((item) => {
+                  const count = categoryCounts[item.category];
+                  return (
+                    <div key={item.category} className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h3 className="font-display text-sm sm:text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {item.category}
+                        </h3>
+                        <span
+                          className="text-xs font-mono-tabular shrink-0"
+                          style={{ color: count > 0 ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+                        >
+                          {count}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                        {item.summary}
+                      </p>
                     </div>
-                    <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      {item.summary}
-                    </p>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
         </section>
 
-        {/* 2. Project Catalog Below the Initial Viewport (Filters, Featured Entries, All Projects) */}
+        {/* 2. Project Catalog Below the Initial Viewport (Category Filter, Featured Entries, All Projects) */}
         <div className="pt-12 sm:pt-16 space-y-12">
-          {/* Filter Bar + Search */}
+          {/* Category Filter Dropdown */}
           <div
-            className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-8 border-b"
+            className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-8 border-b"
             style={{ borderColor: 'var(--border-hairline)' }}
           >
-            <div
-              role="tablist"
-              aria-label="Project categories"
-              className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl border"
-              style={{
-                backgroundColor: 'var(--bg-surface-elevated)',
-                borderColor: 'var(--border-hairline)',
-              }}
-            >
-              {CATEGORIES.map((category) => {
-                const active = selectedCategory === category;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSelectedCategory(category)}
-                    className="px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    style={{
-                      backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
-                      color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                      boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
-                    }}
-                  >
-                    {category}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="relative w-full lg:w-72 shrink-0">
-              <Search
-                className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ color: 'var(--text-muted)' }}
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search title or tech..."
-                aria-label="Search projects"
-                className="w-full h-11 pl-10 pr-4 rounded-xl border text-sm"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-hairline)',
-                  color: 'var(--text-primary)',
-                }}
-              />
+            <div className="space-y-2 w-full sm:w-80">
+              <label
+                htmlFor="project-category-filter"
+                className="block font-display text-lg font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Explore Projects by Category
+              </label>
+              <div className="relative">
+                <select
+                  id="project-category-filter"
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value as 'All' | PublicProjectCategory)}
+                  className="w-full h-11 pl-3.5 pr-10 rounded-xl border text-sm font-medium appearance-none cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-hairline)',
+                    color: 'var(--text-primary)',
+                    outlineColor: 'var(--accent-primary)',
+                  }}
+                >
+                  {CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category === 'All' ? 'All Projects' : category}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-hidden="true"
+                />
+              </div>
             </div>
           </div>
 
@@ -282,22 +259,19 @@ export function ProjectsPage() {
                   <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
                     {isUnfilteredView
                       ? 'No published projects are available yet.'
-                      : 'Try clearing your search filter or selecting a different project category.'}
+                      : 'Try selecting a different project category.'}
                   </p>
                   {!isUnfilteredView && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedCategory('All');
-                        setQuery('');
-                      }}
+                      onClick={() => setSelectedCategory('All')}
                       className="mt-2 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer"
                       style={{
                         backgroundColor: 'var(--accent-primary)',
                         color: 'var(--accent-contrast)',
                       }}
                     >
-                      Reset Filters
+                      Show All Projects
                     </button>
                   )}
                 </div>

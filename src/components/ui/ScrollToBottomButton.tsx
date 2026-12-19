@@ -1,5 +1,30 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { ArrowDown, Home } from 'lucide-react';
+
+export function FloatingHomeButton() {
+  const { pathname } = useLocation();
+
+  if (pathname === '/') {
+    return null;
+  }
+
+  return (
+    <Link
+      to="/"
+      aria-label="Go to Homepage"
+      title="Go to Homepage"
+      className="fixed bottom-5 left-5 sm:bottom-7 sm:left-7 z-30 w-11 h-11 rounded-full shadow-lg flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{
+        backgroundColor: 'var(--accent-primary)',
+        color: 'var(--accent-contrast)',
+        outlineColor: 'var(--accent-primary)',
+      }}
+    >
+      <Home className="w-5 h-5" aria-hidden="true" />
+    </Link>
+  );
+}
 
 export function ScrollToBottomButton() {
   const [visible, setVisible] = useState(false);

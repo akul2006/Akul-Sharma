@@ -8,6 +8,7 @@ import type {
 } from '../../../types/portfolio.ts';
 import { VIBGYOR_PRESETS, getVibgyorPreset } from '../../../theme/vibgyorPresets.ts';
 import { useTheme } from '../../../context/ThemeContext.tsx';
+import { TwoFactorSecuritySection } from '../components/TwoFactorSecuritySection.tsx';
 
 export function AppearanceStudioModule({
   initial,
@@ -439,6 +440,9 @@ export function WebsiteSettingsModule({
           To migrate to production Supabase PostgreSQL + Supabase Auth + Storage, run <span className="font-mono-tabular">supabase/schema.sql</span> in your Supabase SQL Editor and set <span className="font-mono-tabular">SUPABASE_URL</span> / <span className="font-mono-tabular">SUPABASE_ANON_KEY</span> in environment secrets.
         </p>
       </div>
+
+      {/* Two-Factor Authentication */}
+      <TwoFactorSecuritySection />
 
       {/* Captured Contact Inquiries */}
       <div

@@ -8,11 +8,21 @@ import {
 } from '../src/data/initialPortfolio.ts';
 import type { ContactInquiry, PortfolioState } from '../src/types/portfolio.ts';
 
+export interface AdminSecurityRecord {
+  totpEnabled: boolean;
+  totpSecretEnc: string | null;
+  recoveryCodeHashes: string[];
+  failedAttempts: number;
+  lockedUntil: string | null;
+  revokedJtis: Array<{ jti: string; exp: number }>;
+}
+
 export interface StoredDatabase {
   portfolio: PortfolioState;
   inquiries: ContactInquiry[];
   adminCredentialHash: string | null;
   certificationsInitialized?: boolean;
+  adminSecurity?: AdminSecurityRecord;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -302,6 +312,7 @@ export function readDatabase(): StoredDatabase {
       inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
       adminCredentialHash: typeof parsed.adminCredentialHash === 'string' ? parsed.adminCredentialHash : null,
       certificationsInitialized: true,
+      adminSecurity: parsed.adminSecurity,
     };
     if (!alreadyInitialized || didSeedCertifications) {
       writeDatabase(db);

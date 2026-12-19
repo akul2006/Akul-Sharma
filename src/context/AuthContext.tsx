@@ -8,17 +8,21 @@ interface AuthContextValue {
   authMode: AuthMode;
   loadingStatus: boolean;
   isAuthenticated: boolean;
+  requiresTwoFactor: boolean;
   refreshStatus: () => Promise<void>;
   claimPasscode: (passcode: string) => Promise<void>;
   login: (passcode: string) => Promise<void>;
+  verifyTwoFactor: (code: string, isRecoveryCode?: boolean) => Promise<void>;
+  cancelTwoFactor: () => void;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  // Keep admin token strictly in React memory (never persisted in localStorage/sessionStorage)
+  // Keep admin token and 2FA challenge strictly in React memory
   const [token, setToken] = useState<string | null>(null);
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode>('unclaimed');
   const [loadingStatus, setLoadingStatus] = useState(true);
 
@@ -57,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!res.ok || !json.token) {
       throw new Error(json.error || 'Failed to complete administrator setup.');
     }
+    setChallengeToken(null);
     setToken(json.token);
     setAuthMode(json.authMode ?? 'claimed');
   }, []);
@@ -67,17 +72,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passcode }),
     });
-    const json = (await res.json()) as { token?: string; authMode?: AuthMode; error?: string };
-    if (!res.ok || !json.token) {
+    const json = (await res.json()) as {
+      token?: string;
+      requiresTwoFactor?: boolean;
+      challengeToken?: string;
+      authMode?: AuthMode;
+      error?: string;
+    };
+    if (!res.ok) {
       throw new Error(json.error || 'Authentication failed.');
     }
+    if (json.requiresTwoFactor && json.challengeToken) {
+      setChallengeToken(json.challengeToken);
+      if (json.authMode) setAuthMode(json.authMode);
+      return;
+    }
+    if (!json.token) {
+      throw new Error(json.error || 'Authentication failed.');
+    }
+    setChallengeToken(null);
     setToken(json.token);
     if (json.authMode) setAuthMode(json.authMode);
+  }, []);
+
+  const verifyTwoFactor = useCallback(
+    async (code: string, isRecoveryCode = false) => {
+      if (!challengeToken) {
+        throw new Error('Verification session expired. Please enter your passcode again.');
+      }
+      const res = await fetch(apiUrl('/api/auth/2fa/verify'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeToken, code, isRecoveryCode }),
+      });
+      const json = (await res.json()) as {
+        token?: string;
+        authMode?: AuthMode;
+        error?: string;
+      };
+      if (!res.ok || !json.token) {
+        throw new Error(json.error || 'Invalid verification code.');
+      }
+      setChallengeToken(null);
+      setToken(json.token);
+      if (json.authMode) setAuthMode(json.authMode);
+    },
+    [challengeToken]
+  );
+
+  const cancelTwoFactor = useCallback(() => {
+    setChallengeToken(null);
   }, []);
 
   const logout = useCallback(async () => {
     const current = token;
     setToken(null);
+    setChallengeToken(null);
     if (current) {
       await fetch(apiUrl('/api/auth/logout'), {
         method: 'POST',
@@ -93,9 +143,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authMode,
         loadingStatus,
         isAuthenticated: Boolean(token),
+        requiresTwoFactor: Boolean(challengeToken && !token),
         refreshStatus,
         claimPasscode,
         login,
+        verifyTwoFactor,
+        cancelTwoFactor,
         logout,
       }}
     >

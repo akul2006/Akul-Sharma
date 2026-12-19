@@ -1,12 +1,54 @@
-import React, { useState } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
+import { ADMIN_ENTRY_ROUTE } from '../../constants/routes.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { ThemeSelector } from '../ui/ThemeSelector.tsx';
 
+const ACTIVATION_CLICKS = 5;
+const ACTIVATION_WINDOW_MS = 3000;
+const SINGLE_CLICK_DELAY_MS = 260;
+
 export function Navbar() {
   const { portfolio } = usePortfolio();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const clickTimestampsRef = useRef<number[]>([]);
+  const singleClickTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (singleClickTimerRef.current !== null) {
+        window.clearTimeout(singleClickTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleBrandClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const now = Date.now();
+    const recent = clickTimestampsRef.current.filter((t) => now - t <= ACTIVATION_WINDOW_MS);
+    recent.push(now);
+    clickTimestampsRef.current = recent;
+
+    if (singleClickTimerRef.current !== null) {
+      window.clearTimeout(singleClickTimerRef.current);
+      singleClickTimerRef.current = null;
+    }
+
+    if (recent.length >= ACTIVATION_CLICKS) {
+      clickTimestampsRef.current = [];
+      setMobileOpen(false);
+      navigate(ADMIN_ENTRY_ROUTE);
+      return;
+    }
+
+    singleClickTimerRef.current = window.setTimeout(() => {
+      singleClickTimerRef.current = null;
+      setMobileOpen(false);
+      navigate('/');
+    }, SINGLE_CLICK_DELAY_MS);
+  };
 
   const navItems = [
     { to: '/', label: 'Home', end: true },
@@ -31,7 +73,7 @@ export function Navbar() {
         {/* Zone 1: Single-line refined wordmark */}
         <Link
           to="/"
-          onClick={() => setMobileOpen(false)}
+          onClick={handleBrandClick}
           className="font-display text-base sm:text-xl font-bold tracking-tight whitespace-nowrap shrink-0"
           style={{ color: 'var(--text-primary)' }}
         >

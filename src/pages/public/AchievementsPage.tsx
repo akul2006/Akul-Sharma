@@ -318,7 +318,7 @@ export function AchievementsPage() {
                 Featured Certifications
               </h2>
               <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Selected technical certifications with direct credential verification links.
+                A collection of certifications, learning milestones, and achievements that reflect my commitment to continuous learning and technical growth.
               </p>
             </div>
 

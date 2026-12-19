@@ -8,13 +8,37 @@ import {
   getAuthMode,
   getEnvAdminPasscode,
   hashPasscode,
+  isSessionSecretConfigured,
   issueSessionToken,
+  issueTwoFactorChallengeToken,
+  issueTwoFactorSetupToken,
   requireAdmin,
   revokeSessionToken,
-  verifyEnvPasscode,
-  verifyScryptPasscode,
+  verifyAdminPasscode,
   verifySessionToken,
+  verifyTwoFactorChallengeToken,
+  verifyTwoFactorSetupToken,
 } from './server/auth.ts';
+import {
+  checkAuthRateLimit,
+  getAdminSecurityState,
+  recordFailedAuthAttempt,
+  resetAuthRateLimit,
+  revokeTokenJti,
+  saveAdminSecurityState,
+} from './server/securityStore.ts';
+import {
+  buildOtpAuthUri,
+  consumeRecoveryCode,
+  decryptTotpSecret,
+  encryptTotpSecret,
+  generateQrCodeDataUrl,
+  generateRecoveryCodes,
+  generateTotpSecret,
+  hashRecoveryCode,
+  isTotpEncryptionConfigured,
+  verifyTotpCode,
+} from './server/totp.ts';
 import {
   ensureStorageDirs,
   readDatabase,
@@ -191,7 +215,16 @@ function isSafeMediaUrl(url: string): boolean {
 
 function handleRepositoryError(res: express.Response, err: unknown, fallbackMessage: string): void {
   if (err instanceof RepositoryError) {
-    res.status(err.statusCode).json({ error: err.message });
+    const safeMsg =
+      process.env.NODE_ENV === 'production' && err.statusCode >= 500
+        ? fallbackMessage
+        : err.message;
+    res.status(err.statusCode).json({ error: safeMsg });
+    return;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    console.error('[server-error]', err instanceof Error ? err.message : 'Unknown error');
+    res.status(500).json({ error: fallbackMessage });
     return;
   }
   const message = err instanceof Error ? err.message : fallbackMessage;
@@ -209,12 +242,26 @@ function getBaseUrl(req: express.Request): string {
 }
 
 async function startServer() {
+  if (process.env.NODE_ENV === 'production' && !isSessionSecretConfigured()) {
+    throw new Error('SESSION_SECRET (minimum 16 characters) must be configured in production.');
+  }
   ensureStorageDirs();
   const storageService = createStorageService();
   const repo = createPortfolioRepository(storageService);
   const getPersistenceMode = (): PersistenceMode => repo.mode;
   const app = express();
   app.set('trust proxy', true);
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.path.startsWith('/api/auth') || req.path.startsWith('/api/admin')) {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+    next();
+  });
   const allowedOrigins = parseAllowedOrigins();
 
   app.use((req, res, next) => {
@@ -285,7 +332,7 @@ async function startServer() {
   app.get('/robots.txt', (req, res) => {
     const baseUrl = getBaseUrl(req);
     res.type('text/plain').send(
-      `User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${baseUrl}/sitemap.xml\n`
+      `User-agent: *\nAllow: /\nSitemap: ${baseUrl}/sitemap.xml\n`
     );
   });
 
@@ -369,11 +416,11 @@ async function startServer() {
   });
 
   // Admin Auth Routes
-  app.get('/api/auth/status', (req, res) => {
+  app.get('/api/auth/status', async (req, res) => {
     const authMode =
       repo.mode === 'supabase' && !getEnvAdminPasscode() ? 'env' : getAuthMode();
     const token = extractBearerToken(req);
-    const authenticated = Boolean(token && verifySessionToken(token));
+    const authenticated = Boolean(token && (await verifySessionToken(token)));
     res.json({
       authMode,
       authenticated,
@@ -408,44 +455,331 @@ async function startServer() {
     res.status(201).json({ token, authMode: 'claimed' });
   });
 
-  app.post('/api/auth/login', (req, res) => {
-    const { passcode } = req.body ?? {};
-    if (!isSafeString(passcode, 128) || passcode.length === 0) {
-      res.status(400).json({ error: 'Passcode is required.' });
-      return;
-    }
-    const envPass = getEnvAdminPasscode();
-    if (envPass) {
-      if (!verifyEnvPasscode(passcode, envPass)) {
-        res.status(401).json({ error: 'Incorrect administrator passcode.' });
+  app.post('/api/auth/login', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    try {
+      const rateLimit = await checkAuthRateLimit(clientIp);
+      if (rateLimit.blocked) {
+        res.setHeader('Retry-After', String(rateLimit.retryAfterSeconds));
+        res.status(429).json({
+          error: 'Too many failed authentication attempts. Please try again later.',
+        });
         return;
       }
-      res.json({ token: issueSessionToken(), authMode: 'env' });
-      return;
-    }
-    if (repo.mode === 'supabase') {
-      res.status(503).json({
-        error: 'ADMIN_PASSCODE must be configured in the server environment when Supabase persistence is active.',
-      });
-      return;
-    }
 
-    const db = readDatabase();
-    if (!db.adminCredentialHash) {
-      res.status(409).json({ error: 'Administrator passcode not yet claimed. Complete initial setup first.' });
-      return;
+      const { passcode } = req.body ?? {};
+      if (!isSafeString(passcode, 128) || passcode.length === 0) {
+        res.status(400).json({ error: 'Passcode is required.' });
+        return;
+      }
+
+      const check = verifyAdminPasscode(passcode);
+      if (!check.valid) {
+        if (check.statusCode === 401) {
+          const failure = await recordFailedAuthAttempt(clientIp);
+          if (failure.locked) {
+            res.setHeader('Retry-After', String(failure.retryAfterSeconds));
+            res.status(429).json({
+              error: 'Too many failed authentication attempts. Please try again later.',
+            });
+            return;
+          }
+        }
+        res.status(check.statusCode ?? 401).json({
+          error: check.errorMessage ?? 'Invalid credentials.',
+        });
+        return;
+      }
+
+      const sec = await getAdminSecurityState();
+      if (sec.totpEnabled) {
+        if (!isTotpEncryptionConfigured() || !sec.totpSecretEnc) {
+          res.status(503).json({
+            error: 'Two-factor authentication is enabled but server encryption is not configured.',
+          });
+          return;
+        }
+        const challengeToken = issueTwoFactorChallengeToken();
+        res.json({
+          requiresTwoFactor: true,
+          challengeToken,
+          authMode: check.authMode,
+        });
+        return;
+      }
+
+      await resetAuthRateLimit(clientIp);
+      res.json({ token: issueSessionToken(), authMode: check.authMode });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Authentication service unavailable.');
     }
-    if (!verifyScryptPasscode(passcode, db.adminCredentialHash)) {
-      res.status(401).json({ error: 'Incorrect administrator passcode.' });
-      return;
-    }
-    res.json({ token: issueSessionToken(), authMode: 'claimed' });
   });
 
-  app.post('/api/auth/logout', (req, res) => {
+  app.post('/api/auth/2fa/verify', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    try {
+      const rateLimit = await checkAuthRateLimit(clientIp);
+      if (rateLimit.blocked) {
+        res.setHeader('Retry-After', String(rateLimit.retryAfterSeconds));
+        res.status(429).json({
+          error: 'Too many failed authentication attempts. Please try again later.',
+        });
+        return;
+      }
+
+      const { challengeToken, code, isRecoveryCode } = req.body ?? {};
+      if (!isSafeString(challengeToken, 2000) || !isSafeString(code, 64)) {
+        res.status(400).json({ error: 'Verification code and challenge token are required.' });
+        return;
+      }
+
+      const challenge = verifyTwoFactorChallengeToken(challengeToken);
+      if (!challenge) {
+        res.status(401).json({ error: 'Verification session expired. Please sign in again.' });
+        return;
+      }
+
+      const sec = await getAdminSecurityState();
+      if (!sec.totpEnabled || !sec.totpSecretEnc) {
+        res.status(400).json({ error: 'Two-factor authentication is not active.' });
+        return;
+      }
+
+      if (!isTotpEncryptionConfigured()) {
+        res.status(503).json({
+          error: 'Two-factor authentication is enabled but server encryption is not configured.',
+        });
+        return;
+      }
+
+      let verified = false;
+      let nextHashes = sec.recoveryCodeHashes;
+
+      if (Boolean(isRecoveryCode)) {
+        const consumed = consumeRecoveryCode(code, sec.recoveryCodeHashes);
+        verified = consumed.valid;
+        nextHashes = consumed.remainingHashes;
+      } else {
+        const secret = decryptTotpSecret(sec.totpSecretEnc);
+        verified = verifyTotpCode(secret, code);
+      }
+
+      if (!verified) {
+        const failure = await recordFailedAuthAttempt(clientIp);
+        if (failure.locked) {
+          res.setHeader('Retry-After', String(failure.retryAfterSeconds));
+          res.status(429).json({
+            error: 'Too many failed authentication attempts. Please try again later.',
+          });
+          return;
+        }
+        res.status(401).json({ error: 'Invalid verification code.' });
+        return;
+      }
+
+      await saveAdminSecurityState({
+        ...sec,
+        recoveryCodeHashes: nextHashes,
+        failedAttempts: 0,
+        lockedUntil: null,
+        revokedJtis: [...sec.revokedJtis, { jti: challenge.jti, exp: challenge.exp }],
+      });
+      await resetAuthRateLimit(clientIp);
+
+      res.json({
+        token: issueSessionToken(),
+        authMode: getAuthMode(),
+        recoveryCodesRemaining: nextHashes.length,
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Two-factor verification failed.');
+    }
+  });
+
+  app.post('/api/auth/logout', async (req, res) => {
     const token = extractBearerToken(req);
-    if (token) revokeSessionToken(token);
+    if (token) {
+      await revokeSessionToken(token);
+    }
     res.json({ ok: true });
+  });
+
+  // Protected 2FA Management Routes
+  app.get('/api/admin/2fa/status', requireAdmin, async (_req, res) => {
+    try {
+      const sec = await getAdminSecurityState();
+      res.json({
+        enabled: sec.totpEnabled,
+        encryptionConfigured: isTotpEncryptionConfigured(),
+        recoveryCodesRemaining: sec.recoveryCodeHashes.length,
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to load two-factor status.');
+    }
+  });
+
+  app.post('/api/admin/2fa/setup', requireAdmin, async (_req, res) => {
+    try {
+      if (!isTotpEncryptionConfigured()) {
+        res.status(503).json({
+          error: 'TOTP_ENCRYPTION_KEY must be configured on the server before enabling 2FA.',
+        });
+        return;
+      }
+      const sec = await getAdminSecurityState();
+      if (sec.totpEnabled) {
+        res.status(409).json({
+          error: 'Two-factor authentication is already enabled. Disable it first to re-enroll.',
+        });
+        return;
+      }
+      const secret = generateTotpSecret();
+      const otpauthUri = buildOtpAuthUri(secret);
+      const qrCodeDataUrl = await generateQrCodeDataUrl(otpauthUri);
+      const setupToken = issueTwoFactorSetupToken(secret);
+      res.json({
+        qrCodeDataUrl,
+        manualEntryKey: secret,
+        setupToken,
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to initialize two-factor setup.');
+    }
+  });
+
+  app.post('/api/admin/2fa/activate', requireAdmin, async (req, res) => {
+    try {
+      if (!isTotpEncryptionConfigured()) {
+        res.status(503).json({
+          error: 'TOTP_ENCRYPTION_KEY must be configured on the server.',
+        });
+        return;
+      }
+      const { setupToken, code } = req.body ?? {};
+      if (!isSafeString(setupToken, 2000) || !isSafeString(code, 32)) {
+        res.status(400).json({ error: 'Setup token and 6-digit authenticator code are required.' });
+        return;
+      }
+      const setup = verifyTwoFactorSetupToken(setupToken);
+      if (!setup || !setup.setupSecret) {
+        res.status(400).json({ error: 'Setup session expired. Please generate a new QR code.' });
+        return;
+      }
+      if (!verifyTotpCode(setup.setupSecret, code)) {
+        res.status(400).json({ error: 'Invalid 6-digit authenticator code.' });
+        return;
+      }
+
+      const encryptedSecret = encryptTotpSecret(setup.setupSecret);
+      const recoveryCodes = generateRecoveryCodes(8);
+      const recoveryCodeHashes = recoveryCodes.map(hashRecoveryCode);
+
+      const sec = await getAdminSecurityState();
+      if (sec.totpEnabled) {
+        res.status(409).json({
+          error: 'Two-factor authentication is already enabled. Disable it first to re-enroll.',
+        });
+        return;
+      }
+      await saveAdminSecurityState({
+        ...sec,
+        totpEnabled: true,
+        totpSecretEnc: encryptedSecret,
+        recoveryCodeHashes,
+      });
+
+      res.json({
+        ok: true,
+        recoveryCodes,
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to activate two-factor authentication.');
+    }
+  });
+
+  app.post('/api/admin/2fa/recovery-codes/regenerate', requireAdmin, async (req, res) => {
+    try {
+      const { currentPasscode, code } = req.body ?? {};
+      if (!isSafeString(currentPasscode, 128) || !isSafeString(code, 32)) {
+        res.status(400).json({ error: 'Current passcode and 6-digit TOTP code are required.' });
+        return;
+      }
+      const passCheck = verifyAdminPasscode(currentPasscode);
+      if (!passCheck.valid) {
+        res.status(401).json({ error: 'Invalid credentials.' });
+        return;
+      }
+
+      const sec = await getAdminSecurityState();
+      if (!sec.totpEnabled || !sec.totpSecretEnc) {
+        res.status(400).json({ error: 'Two-factor authentication is not enabled.' });
+        return;
+      }
+      const secret = decryptTotpSecret(sec.totpSecretEnc);
+      if (!verifyTotpCode(secret, code)) {
+        res.status(401).json({ error: 'Invalid authenticator code.' });
+        return;
+      }
+
+      const recoveryCodes = generateRecoveryCodes(8);
+      const recoveryCodeHashes = recoveryCodes.map(hashRecoveryCode);
+      await saveAdminSecurityState({
+        ...sec,
+        recoveryCodeHashes,
+      });
+
+      res.json({
+        ok: true,
+        recoveryCodes,
+      });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to regenerate recovery codes.');
+    }
+  });
+
+  app.post('/api/admin/2fa/disable', requireAdmin, async (req, res) => {
+    try {
+      const { currentPasscode, code, isRecoveryCode } = req.body ?? {};
+      if (!isSafeString(currentPasscode, 128) || !isSafeString(code, 64)) {
+        res.status(400).json({ error: 'Current passcode and verification code are required.' });
+        return;
+      }
+      const passCheck = verifyAdminPasscode(currentPasscode);
+      if (!passCheck.valid) {
+        res.status(401).json({ error: 'Invalid credentials.' });
+        return;
+      }
+
+      const sec = await getAdminSecurityState();
+      if (!sec.totpEnabled || !sec.totpSecretEnc) {
+        res.status(400).json({ error: 'Two-factor authentication is not enabled.' });
+        return;
+      }
+
+      let verified = false;
+      if (Boolean(isRecoveryCode)) {
+        verified = consumeRecoveryCode(code, sec.recoveryCodeHashes).valid;
+      } else {
+        const secret = decryptTotpSecret(sec.totpSecretEnc);
+        verified = verifyTotpCode(secret, code);
+      }
+
+      if (!verified) {
+        res.status(401).json({ error: 'Invalid verification code.' });
+        return;
+      }
+
+      await saveAdminSecurityState({
+        ...sec,
+        totpEnabled: false,
+        totpSecretEnc: null,
+        recoveryCodeHashes: [],
+      });
+
+      res.json({ ok: true });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Failed to disable two-factor authentication.');
+    }
   });
 
   // Protected Admin Portfolio Routes

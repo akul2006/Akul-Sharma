@@ -51,7 +51,7 @@ export function ThemeSelector() {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`Change appearance theme (current: ${
+        aria-label={`Website Themes (current: ${
           theme === 'vibgyor' ? `VIBGYOR ${activePreset.name}` : currentOption.label
         })`}
         className="h-10 px-3.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -63,15 +63,13 @@ export function ThemeSelector() {
         }}
       >
         <CurrentIcon className="w-3.5 h-3.5" aria-hidden="true" />
-        <span className="hidden sm:inline">
-          {theme === 'vibgyor' ? `VIBGYOR · ${activePreset.name}` : currentOption.label}
-        </span>
+        <span>Website Themes</span>
       </button>
 
       {open && (
         <div
           role="dialog"
-          aria-label="Theme mode and VIBGYOR preset selection"
+          aria-label="Website Themes and VIBGYOR preset selection"
           className="absolute right-0 mt-2 w-72 sm:w-80 rounded-xl border p-4 shadow-xl z-50"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -81,7 +79,7 @@ export function ThemeSelector() {
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-xs font-semibold tracking-wide" style={{ color: 'var(--text-muted)' }}>
-              Theme Mode
+              Website Themes
             </span>
             {hasVisitorOverride && (
               <button

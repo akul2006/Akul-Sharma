@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Lock } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { isSafeHref } from '../../utils/colorContrast.ts';
 
@@ -90,14 +90,6 @@ export function Footer() {
                 {socialLinks.email}
               </a>
             )}
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-1.5 min-h-[36px] whitespace-nowrap shrink-0 hover:underline"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <Lock className="w-3 h-3" aria-hidden="true" />
-              Admin
-            </Link>
           </div>
         </div>
 

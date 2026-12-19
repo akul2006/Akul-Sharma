@@ -296,7 +296,7 @@ export function ContactPage() {
                 }}
               >
                 <Send className="w-4 h-4" aria-hidden="true" />
-                {submitting ? 'Recording Inquiry...' : 'Submit Inquiry (Prototype)'}
+                {submitting ? 'Recording Inquiry...' : 'Submit Inquiry'}
               </button>
             </form>
           </div>
