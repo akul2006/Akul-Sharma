@@ -1,12 +1,39 @@
-import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import type {
   AchievementItem,
+  CertificatePreviewStatus,
   CertificationItem,
   ContentStatus,
   EducationItem,
+  EducationLevel,
 } from '../../../types/portfolio.ts';
+import { useAuth } from '../../../context/AuthContext.tsx';
+import { portfolioService } from '../../../services/dataProvider.ts';
 import { ImageUploaderField } from '../components/ImageUploaderField.tsx';
+
+function computePercentage(marksObtained: number | null | undefined, maxMarks: number | null | undefined): number | null {
+  if (typeof marksObtained !== 'number' || typeof maxMarks !== 'number') return null;
+  if (!Number.isFinite(marksObtained) || !Number.isFinite(maxMarks) || maxMarks <= 0 || marksObtained < 0 || marksObtained > maxMarks) {
+    return null;
+  }
+  return Number(((marksObtained / maxMarks) * 100).toFixed(2));
+}
+
+function getPreviewStatusLabel(status?: CertificatePreviewStatus): { text: string; tone: 'success' | 'info' | 'warn' | 'muted' } {
+  switch (status) {
+    case 'link_image':
+      return { text: 'Certificate image available from link', tone: 'success' };
+    case 'pdf_preview':
+      return { text: 'Using uploaded PDF preview', tone: 'info' };
+    case 'link_unverified':
+      return { text: 'Link could not be verified', tone: 'warn' };
+    case 'preview_failed':
+      return { text: 'Preview generation failed', tone: 'warn' };
+    default:
+      return { text: 'No link or PDF preview resolved yet', tone: 'muted' };
+  }
+}
 
 export function EducationManagerModule({
   initial,
@@ -19,12 +46,19 @@ export function EducationManagerModule({
 }) {
   const [items, setItems] = useState<EducationItem[]>(initial);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setItems(initial);
+  }, [initial]);
 
   const updateItem = (id: string, patch: Partial<EducationItem>) => {
+    setValidationError(null);
     setItems((prev) => prev.map((e) => (e.id === id ? { ...e, ...patch } : e)));
   };
 
   const handleAdd = () => {
+    setValidationError(null);
     setItems((prev) => [
       ...prev,
       {
@@ -38,8 +72,70 @@ export function EducationManagerModule({
         isCurrent: false,
         notes: '',
         orderIndex: prev.length + 1,
+        recordType: 'university',
       },
     ]);
+  };
+
+  const handleAddBoard = (level: 'class12' | 'class10') => {
+    setValidationError(null);
+    const is12th = level === 'class12';
+    setItems((prev) => [
+      ...prev,
+      {
+        id: `edu-${Date.now()}`,
+        degree: is12th ? 'Class 12th (Senior Secondary)' : 'Class 10th (Secondary)',
+        branch: 'Board Examination',
+        institution: '',
+        academicYear: '',
+        cgpa: '',
+        sgpa: '',
+        isCurrent: false,
+        notes: '',
+        orderIndex: prev.length + 1,
+        recordType: level,
+        boardName: '',
+        passingYear: '',
+        marksObtained: null,
+        maxMarks: 500,
+        percentage: null,
+      },
+    ]);
+  };
+
+  const handleSave = async () => {
+    setValidationError(null);
+    for (const edu of items) {
+      const level = edu.recordType ?? 'university';
+      if (level === 'class10' || level === 'class12') {
+        const label = level === 'class12' ? '12th Board' : '10th Board';
+        if (!edu.boardName?.trim()) {
+          setValidationError(`${label}: Board name is required.`);
+          return;
+        }
+        if (!edu.institution?.trim()) {
+          setValidationError(`${label}: School / institution name is required.`);
+          return;
+        }
+        if (!edu.passingYear?.trim()) {
+          setValidationError(`${label}: Passing year is required.`);
+          return;
+        }
+        if (typeof edu.marksObtained !== 'number' || !Number.isFinite(edu.marksObtained) || edu.marksObtained < 0) {
+          setValidationError(`${label}: Marks obtained must be 0 or greater.`);
+          return;
+        }
+        if (typeof edu.maxMarks !== 'number' || !Number.isFinite(edu.maxMarks) || edu.maxMarks <= 0) {
+          setValidationError(`${label}: Maximum marks must be greater than 0.`);
+          return;
+        }
+        if (edu.marksObtained > edu.maxMarks) {
+          setValidationError(`${label}: Marks obtained cannot exceed maximum marks.`);
+          return;
+        }
+      }
+    }
+    await onSave(items);
   };
 
   return (
@@ -64,8 +160,16 @@ export function EducationManagerModule({
           </button>
           <button
             type="button"
+            onClick={() => handleAddBoard('class12')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-semibold cursor-pointer"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-strong)', color: 'var(--text-primary)' }}
+          >
+            <Plus className="w-4 h-4" /> Add 10th / 12th Marks
+          </button>
+          <button
+            type="button"
             disabled={saving}
-            onClick={() => onSave(items)}
+            onClick={() => void handleSave()}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-60"
             style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-contrast)' }}
           >
@@ -74,23 +178,64 @@ export function EducationManagerModule({
         </div>
       </div>
 
+      {validationError && (
+        <div
+          role="alert"
+          className="rounded-xl border px-4 py-3 text-xs sm:text-sm text-red-600 dark:text-red-400"
+          style={{
+            backgroundColor: 'rgba(220, 38, 38, 0.08)',
+            borderColor: '#DC2626',
+          }}
+        >
+          {validationError}
+        </div>
+      )}
+
       <div className="space-y-4">
-        {items.map((edu) => (
+        {items.map((edu) => {
+          const recordType: EducationLevel = edu.recordType ?? 'university';
+          const isBoard = recordType === 'class10' || recordType === 'class12';
+          const autoPct = computePercentage(edu.marksObtained, edu.maxMarks);
+
+          return (
           <div
             key={edu.id}
             className="rounded-2xl border p-6 space-y-4"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
           >
-            <div className="flex items-center justify-between gap-4">
-              <label className="flex items-center gap-2 text-xs font-medium cursor-pointer" style={{ color: 'var(--text-primary)' }}>
-                <input
-                  type="checkbox"
-                  checked={edu.isCurrent}
-                  onChange={(e) => updateItem(edu.id, { isCurrent: e.target.checked })}
-                  className="w-4 h-4"
-                />
-                Current Active Program (displayed in Home Academic Highlights)
-              </label>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              {isBoard ? (
+                <div className="flex items-center gap-3">
+                  <span className="text-xs font-semibold" style={{ color: 'var(--accent-primary)' }}>
+                    Board Qualification:
+                  </span>
+                  <select
+                    value={recordType}
+                    onChange={(e) => {
+                      const nextType = e.target.value as 'class10' | 'class12';
+                      updateItem(edu.id, {
+                        recordType: nextType,
+                        degree: nextType === 'class12' ? 'Class 12th (Senior Secondary)' : 'Class 10th (Secondary)',
+                      });
+                    }}
+                    className="h-9 px-3 rounded-lg border text-xs font-medium"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+                  >
+                    <option value="class12">12th Board</option>
+                    <option value="class10">10th Board</option>
+                  </select>
+                </div>
+              ) : (
+                <label className="flex items-center gap-2 text-xs font-medium cursor-pointer" style={{ color: 'var(--text-primary)' }}>
+                  <input
+                    type="checkbox"
+                    checked={edu.isCurrent}
+                    onChange={(e) => updateItem(edu.id, { isCurrent: e.target.checked })}
+                    className="w-4 h-4"
+                  />
+                  Current Active Program (displayed in Home Academic Highlights)
+                </label>
+              )}
 
               {confirmDeleteId === edu.id ? (
                 <div className="flex items-center gap-2">
@@ -124,6 +269,89 @@ export function EducationManagerModule({
               )}
             </div>
 
+            {isBoard ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Board Name</label>
+                  <input
+                    type="text"
+                    placeholder="e.g., CBSE / Maharashtra State Board"
+                    value={edu.boardName ?? ''}
+                    onChange={(e) => updateItem(edu.id, { boardName: e.target.value })}
+                    className="w-full h-11 px-3.5 rounded-lg border text-sm"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>School / Institution Name</label>
+                  <input
+                    type="text"
+                    value={edu.institution}
+                    onChange={(e) => updateItem(edu.id, { institution: e.target.value })}
+                    className="w-full h-11 px-3.5 rounded-lg border text-sm"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Passing Year</label>
+                  <input
+                    type="text"
+                    placeholder="e.g., 2024"
+                    value={edu.passingYear ?? ''}
+                    onChange={(e) => updateItem(edu.id, { passingYear: e.target.value, academicYear: e.target.value })}
+                    className="w-full h-11 px-3.5 rounded-lg border text-sm font-mono-tabular"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Marks Obtained</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={edu.marksObtained ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? null : Number(e.target.value);
+                      updateItem(edu.id, {
+                        marksObtained: val,
+                        percentage: computePercentage(val, edu.maxMarks),
+                      });
+                    }}
+                    className="w-full h-11 px-3.5 rounded-lg border text-sm font-mono-tabular"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Maximum / Total Marks</label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    value={edu.maxMarks ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? null : Number(e.target.value);
+                      updateItem(edu.id, {
+                        maxMarks: val,
+                        percentage: computePercentage(edu.marksObtained, val),
+                      });
+                    }}
+                    className="w-full h-11 px-3.5 rounded-lg border text-sm font-mono-tabular"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Percentage (Auto-calculated)</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={autoPct !== null ? `${autoPct}%` : '—'}
+                    className="w-full h-11 px-3.5 rounded-lg border text-sm font-mono-tabular font-semibold"
+                    style={{ backgroundColor: 'var(--bg-surface-elevated)', borderColor: 'var(--border-hairline)', color: 'var(--accent-primary)' }}
+                  />
+                </div>
+              </div>
+            ) : (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>Degree</label>
@@ -197,8 +425,11 @@ export function EducationManagerModule({
                 style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
               />
             </div>
+            </>
+            )}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -569,11 +800,46 @@ export function CertificationsManagerModule({
   saving: boolean;
   onSave: (next: CertificationItem[]) => Promise<void>;
 }) {
+  const { token } = useAuth();
   const [items, setItems] = useState<CertificationItem[]>(
     [...initial].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))
   );
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setItems([...initial].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0)));
+  }, [initial]);
+
+  const handleResolvePreview = async (cert: CertificationItem) => {
+    if (!token) return;
+    setValidationError(null);
+    setResolvingId(cert.id);
+    try {
+      const result = await portfolioService.resolveCertificationPreview(
+        {
+          verificationUrl: cert.verificationUrl,
+          certificateImageUrl: cert.certificateImageUrl,
+          pdfPreviewUrl: cert.pdfPreviewUrl,
+          forceRefresh: true,
+        },
+        token
+      );
+      updateItem(cert.id, {
+        resolvedImageUrl: result.resolvedImageUrl,
+        pdfPreviewUrl: result.pdfPreviewUrl,
+        previewStatus: result.previewStatus,
+        previewCheckedAt: result.previewCheckedAt,
+      });
+    } catch (err) {
+      setValidationError(
+        err instanceof Error ? err.message : 'Unable to verify certificate preview.'
+      );
+    } finally {
+      setResolvingId(null);
+    }
+  };
 
   const updateItem = (id: string, patch: Partial<CertificationItem>) => {
     setValidationError(null);
@@ -937,10 +1203,61 @@ export function CertificationsManagerModule({
                 <ImageUploaderField
                   label="Certificate Image or PDF (optional)"
                   value={cert.certificateImageUrl}
-                  onChange={(url) => updateItem(cert.id, { certificateImageUrl: url })}
+                  onChange={(url) =>
+                    updateItem(cert.id, {
+                      certificateImageUrl: url,
+                      pdfPreviewUrl: '',
+                    })
+                  }
                   acceptDocuments
-                  helperText="Supports PNG, JPEG, WebP, SVG images, or PDF certificates (max 5MB)."
+                  helperText="Supports PNG, JPEG, WebP images, or PDF certificates (max 5MB). PDFs automatically generate a first-page fallback preview."
                 />
+
+                {/* Certificate Link & PDF Fallback Status */}
+                <div
+                  className="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-hairline)',
+                  }}
+                >
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      Certificate Display Status:{' '}
+                      <span style={{ color: 'var(--accent-primary)' }}>
+                        {getPreviewStatusLabel(cert.previewStatus).text}
+                      </span>
+                    </p>
+                    {cert.previewCheckedAt && (
+                      <p className="text-[11px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
+                        Last checked: {new Date(cert.previewCheckedAt).toLocaleString()}
+                      </p>
+                    )}
+                    {(cert.resolvedImageUrl || cert.pdfPreviewUrl) && (
+                      <img
+                        src={cert.resolvedImageUrl || cert.pdfPreviewUrl}
+                        alt={`${cert.name} preview`}
+                        className="mt-2 max-h-28 rounded-lg border object-contain"
+                        style={{ borderColor: 'var(--border-hairline)' }}
+                      />
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={resolvingId === cert.id || (!cert.verificationUrl.trim() && !cert.certificateImageUrl.trim())}
+                    onClick={() => void handleResolvePreview(cert)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer disabled:opacity-50 shrink-0 self-start sm:self-center"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${resolvingId === cert.id ? 'animate-spin' : ''}`} />
+                    {resolvingId === cert.id ? 'Checking...' : 'Check Link & Preview'}
+                  </button>
+                </div>
               </div>
             );
           })}

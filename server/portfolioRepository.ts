@@ -225,6 +225,12 @@ interface EducationRow {
   is_current: boolean;
   notes: string;
   order_index: number;
+  record_type?: EducationItem['recordType'] | null;
+  board_name?: string | null;
+  passing_year?: string | null;
+  marks_obtained?: number | string | null;
+  max_marks?: number | string | null;
+  percentage?: number | string | null;
 }
 
 interface AchievementRow {
@@ -250,6 +256,10 @@ interface CertificationRow {
   credential_id: string;
   verification_url: string;
   certificate_image_url: string;
+  resolved_image_url?: string | null;
+  pdf_preview_url?: string | null;
+  preview_status?: CertificationItem['previewStatus'] | null;
+  preview_checked_at?: string | null;
   featured: boolean;
   order_index: number;
   status: CertificationItem['status'];
@@ -291,6 +301,7 @@ interface SiteSettingsRow {
   show_android_lab_in_nav: boolean;
   show_certifications_section: boolean;
   contact_form_note: string;
+  section_headings?: SiteSettings['sectionHeadings'] | null;
   updated_at: string;
 }
 
@@ -489,6 +500,12 @@ export class SupabaseRepository implements PortfolioRepository {
       updatedAt: row.updated_at,
     }));
 
+    const toNullableNum = (val: number | string | null | undefined): number | null => {
+      if (val === null || val === undefined || val === '') return null;
+      const n = Number(val);
+      return Number.isFinite(n) ? n : null;
+    };
+
     const education: EducationItem[] = ((educationRes.data ?? []) as EducationRow[]).map((row) => ({
       id: row.id,
       degree: row.degree,
@@ -500,6 +517,12 @@ export class SupabaseRepository implements PortfolioRepository {
       isCurrent: Boolean(row.is_current),
       notes: row.notes ?? '',
       orderIndex: row.order_index,
+      recordType: row.record_type ?? 'university',
+      boardName: row.board_name ?? '',
+      passingYear: row.passing_year ?? '',
+      marksObtained: toNullableNum(row.marks_obtained),
+      maxMarks: toNullableNum(row.max_marks),
+      percentage: toNullableNum(row.percentage),
     }));
 
     const achievements: AchievementItem[] = ((achievementsRes.data ?? []) as AchievementRow[]).map((row) => ({
@@ -525,6 +548,10 @@ export class SupabaseRepository implements PortfolioRepository {
       credentialId: row.credential_id ?? '',
       verificationUrl: row.verification_url ?? '',
       certificateImageUrl: row.certificate_image_url ?? '',
+      resolvedImageUrl: row.resolved_image_url ?? '',
+      pdfPreviewUrl: row.pdf_preview_url ?? '',
+      previewStatus: row.preview_status ?? 'none',
+      previewCheckedAt: row.preview_checked_at ?? undefined,
       featured: Boolean(row.featured),
       orderIndex: row.order_index,
       status: row.status,
@@ -571,6 +598,10 @@ export class SupabaseRepository implements PortfolioRepository {
           showAndroidLabInNav: Boolean(cfgRow.show_android_lab_in_nav),
           showCertificationsSection: Boolean(cfgRow.show_certifications_section),
           contactFormNote: cfgRow.contact_form_note ?? '',
+          sectionHeadings:
+            cfgRow.section_headings && typeof cfgRow.section_headings === 'object'
+              ? cfgRow.section_headings
+              : {},
           updatedAt: cfgRow.updated_at,
         }
       : structuredClone(INITIAL_PORTFOLIO.siteSettings);
@@ -700,6 +731,7 @@ export class SupabaseRepository implements PortfolioRepository {
             show_android_lab_in_nav: cfg.showAndroidLabInNav,
             show_certifications_section: cfg.showCertificationsSection,
             contact_form_note: cfg.contactFormNote,
+            section_headings: cfg.sectionHeadings ?? {},
             updated_at: nowIso,
           },
           { onConflict: 'profile_id' }

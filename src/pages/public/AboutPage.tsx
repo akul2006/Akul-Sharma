@@ -1,6 +1,6 @@
 import React from 'react';
 import { Compass, GraduationCap, Lightbulb, Milestone } from 'lucide-react';
-import { DEFAULT_JOURNEY_STAGES } from '../../data/initialPortfolio.ts';
+import { DEFAULT_JOURNEY_STAGES, DEFAULT_SECTION_HEADINGS } from '../../data/initialPortfolio.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { PageTransition, RevealBlock } from '../../components/ui/MotionPrimitives.tsx';
@@ -10,13 +10,18 @@ import { SkillGroupGrid } from '../../components/shared/SkillGroupGrid.tsx';
 export function AboutPage() {
   const { portfolio } = usePortfolio();
   const { profile, hero, education, skills, learningInterests, siteSettings } = portfolio;
+  const headings = { ...DEFAULT_SECTION_HEADINGS, ...siteSettings.sectionHeadings };
 
   useDocumentMeta({
     title: `About — ${profile.displayName}`,
     description: `Personal background, education at Ratan Tata Maharashtra State Skills University (RT-MSSU), development journey, and technology stack of ${profile.displayName} (${siteSettings.tagline}).`,
   });
 
-  const currentEdu = education.find((e) => e.isCurrent) ?? education[0];
+  const universityEducation = education.filter(
+    (e) => (e.recordType ?? 'university') === 'university'
+  );
+  const currentEdu =
+    universityEducation.find((e) => e.isCurrent) ?? universityEducation[0];
   const otherEducation = education.filter((e) => e.id !== currentEdu?.id);
   const journeyStages =
     profile.biography.journeyStages && profile.biography.journeyStages.length > 0
@@ -121,7 +126,7 @@ export function AboutPage() {
               <span>Education & University</span>
             </div>
             <h2 className="font-display text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
-              Academic Foundation
+              {headings.aboutEducationHeading}
             </h2>
           </div>
 
@@ -233,38 +238,118 @@ export function AboutPage() {
 
           {otherEducation.length > 0 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {otherEducation.map((edu) => (
-                <div
-                  key={edu.id}
-                  className="rounded-2xl border p-6 flex flex-col justify-between gap-3"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-hairline)',
-                  }}
-                >
-                  <div>
-                    <p className="text-xs font-medium" style={{ color: 'var(--accent-primary)' }}>
-                      {edu.academicYear}
-                    </p>
-                    <h3 className="font-display text-xl font-semibold mt-1" style={{ color: 'var(--text-primary)' }}>
-                      {edu.degree} — {edu.branch}
-                    </h3>
-                    <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {edu.institution}
-                    </p>
-                    {edu.notes && (
-                      <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
-                        {edu.notes}
+              {otherEducation.map((edu) => {
+                const isBoard = edu.recordType === 'class10' || edu.recordType === 'class12';
+                if (isBoard) {
+                  const qualLabel = edu.recordType === 'class12' ? 'Class 12th Board' : 'Class 10th Board';
+                  const hasMarks =
+                    typeof edu.marksObtained === 'number' &&
+                    typeof edu.maxMarks === 'number' &&
+                    edu.maxMarks > 0;
+                  const pct =
+                    typeof edu.percentage === 'number'
+                      ? edu.percentage
+                      : hasMarks
+                        ? Number((((edu.marksObtained as number) / (edu.maxMarks as number)) * 100).toFixed(2))
+                        : null;
+                  return (
+                    <div
+                      key={edu.id}
+                      className="rounded-2xl border p-6 flex flex-col justify-between gap-4"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-hairline)',
+                      }}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className="text-xs font-semibold tracking-wide"
+                            style={{ color: 'var(--accent-primary)' }}
+                          >
+                            {qualLabel}
+                          </span>
+                          {(edu.passingYear || edu.academicYear) && (
+                            <span
+                              className="text-xs font-mono-tabular"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {edu.passingYear || edu.academicYear}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-display text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {edu.boardName || edu.degree}
+                        </h3>
+                        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+                          {edu.institution}
+                        </p>
+                      </div>
+
+                      {(hasMarks || pct !== null) && (
+                        <div
+                          className="pt-3.5 border-t grid grid-cols-2 gap-3"
+                          style={{ borderColor: 'var(--border-hairline)' }}
+                        >
+                          {hasMarks && (
+                            <div>
+                              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                                Marks
+                              </p>
+                              <p className="font-mono-tabular text-base font-semibold mt-0.5" style={{ color: 'var(--text-primary)' }}>
+                                {edu.marksObtained} / {edu.maxMarks}
+                              </p>
+                            </div>
+                          )}
+                          {pct !== null && (
+                            <div>
+                              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                                Percentage
+                              </p>
+                              <p className="font-mono-tabular text-base font-semibold mt-0.5" style={{ color: 'var(--accent-primary)' }}>
+                                {pct}%
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={edu.id}
+                    className="rounded-2xl border p-6 flex flex-col justify-between gap-3"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-hairline)',
+                    }}
+                  >
+                    <div>
+                      <p className="text-xs font-medium" style={{ color: 'var(--accent-primary)' }}>
+                        {edu.academicYear}
+                      </p>
+                      <h3 className="font-display text-xl font-semibold mt-1" style={{ color: 'var(--text-primary)' }}>
+                        {edu.degree} — {edu.branch}
+                      </h3>
+                      <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {edu.institution}
+                      </p>
+                      {edu.notes && (
+                        <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
+                          {edu.notes}
+                        </p>
+                      )}
+                    </div>
+                    {(edu.cgpa || edu.sgpa) && (
+                      <p className="text-xs font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
+                        {edu.cgpa ? `CGPA ${edu.cgpa}` : ''} {edu.cgpa && edu.sgpa ? '·' : ''} {edu.sgpa ? `SGPA ${edu.sgpa}` : ''}
                       </p>
                     )}
                   </div>
-                  {(edu.cgpa || edu.sgpa) && (
-                    <p className="text-xs font-mono-tabular" style={{ color: 'var(--text-secondary)' }}>
-                      {edu.cgpa ? `CGPA ${edu.cgpa}` : ''} {edu.cgpa && edu.sgpa ? '·' : ''} {edu.sgpa ? `SGPA ${edu.sgpa}` : ''}
-                    </p>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -278,7 +363,7 @@ export function AboutPage() {
                 <span>Chronological Story</span>
               </div>
               <h2 className="font-display text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                Development Journey
+                {headings.aboutJourneyHeading}
               </h2>
               <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 How curiosity grew into formal Computer Technology study, hands-on engineering builds, and continued growth.
@@ -325,7 +410,7 @@ export function AboutPage() {
                 <span>Learning by understanding, experimenting, and improving.</span>
               </div>
               <h2 className="font-display text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                How I Approach Work
+                {headings.aboutApproachHeading}
               </h2>
               <div className="space-y-3">
                 {approachParagraphs.map((paragraph, idx) => (
@@ -348,7 +433,7 @@ export function AboutPage() {
                   Focus & Direction
                 </p>
                 <h2 className="font-display text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                  Interests & Future Path
+                  {headings.aboutInterestsHeading}
                 </h2>
                 <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
                   {profile.biography.technologyInterests}
@@ -372,7 +457,7 @@ export function AboutPage() {
               <span>Continuous Learning</span>
             </div>
             <h2 className="font-display text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
-              Currently Exploring
+              {headings.aboutExploringHeading}
             </h2>
             <p className="text-sm sm:text-base leading-relaxed whitespace-pre-line" style={{ color: 'var(--text-secondary)' }}>
               {profile.biography.currentLearningGoals}
@@ -411,7 +496,7 @@ export function AboutPage() {
               Capabilities
             </p>
             <h2 className="font-display text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
-              Technology Stack
+              {headings.aboutTechStackHeading}
             </h2>
           </div>
 

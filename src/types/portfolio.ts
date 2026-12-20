@@ -103,6 +103,8 @@ export interface AndroidAppItem {
   updatedAt: string;
 }
 
+export type EducationLevel = 'university' | 'class12' | 'class10';
+
 export interface EducationItem {
   id: string;
   degree: string;
@@ -114,6 +116,12 @@ export interface EducationItem {
   isCurrent: boolean;
   notes: string;
   orderIndex: number;
+  recordType?: EducationLevel;
+  boardName?: string;
+  passingYear?: string;
+  marksObtained?: number | null;
+  maxMarks?: number | null;
+  percentage?: number | null;
 }
 
 export interface AchievementItem {
@@ -131,6 +139,13 @@ export interface AchievementItem {
   orderIndex: number;
 }
 
+export type CertificatePreviewStatus =
+  | 'none'
+  | 'link_image'
+  | 'pdf_preview'
+  | 'link_unverified'
+  | 'preview_failed';
+
 export interface CertificationItem {
   id: string;
   name: string;
@@ -139,6 +154,10 @@ export interface CertificationItem {
   credentialId: string;
   verificationUrl: string;
   certificateImageUrl: string;
+  resolvedImageUrl?: string;
+  pdfPreviewUrl?: string;
+  previewStatus?: CertificatePreviewStatus;
+  previewCheckedAt?: string;
   featured?: boolean;
   orderIndex?: number;
   status: ContentStatus;
@@ -186,6 +205,33 @@ export interface SocialLinks {
   }>;
 }
 
+export interface SectionHeadings {
+  homeAboutEyebrow?: string;
+  homeAboutHeading?: string;
+  homeProjectsEyebrow?: string;
+  homeProjectsHeading?: string;
+  homeAndroidLabHeading?: string;
+  homeAchievementEyebrow?: string;
+  homeContactEyebrow?: string;
+  homeContactHeading?: string;
+  aboutEducationHeading?: string;
+  aboutJourneyHeading?: string;
+  aboutApproachHeading?: string;
+  aboutInterestsHeading?: string;
+  aboutExploringHeading?: string;
+  aboutTechStackHeading?: string;
+  projectsPageHeading?: string;
+  projectsOverviewHeading?: string;
+  androidLabPageHeading?: string;
+  androidLabCatalogHeading?: string;
+  achievementsPageHeading?: string;
+  achievementsSectionHeading?: string;
+  certificationsSectionHeading?: string;
+  otherCertificationsHeading?: string;
+  contactPageHeading?: string;
+  contactChannelsHeading?: string;
+}
+
 export interface SiteSettings {
   siteTitle: string;
   tagline: string;
@@ -196,6 +242,7 @@ export interface SiteSettings {
   showAndroidLabInNav: boolean;
   showCertificationsSection: boolean;
   contactFormNote: string;
+  sectionHeadings?: SectionHeadings;
   updatedAt: string;
 }
 

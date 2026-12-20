@@ -1,5 +1,6 @@
 import type {
   AdminPortfolioPayload,
+  CertificatePreviewStatus,
   ContactInquiry,
   PortfolioState,
 } from '../types/portfolio.ts';
@@ -28,6 +29,13 @@ export interface UpdateSectionResult<K extends keyof PortfolioState> {
   publicPortfolio: PortfolioState;
 }
 
+export interface CertificatePreviewResolution {
+  resolvedImageUrl: string;
+  pdfPreviewUrl: string;
+  previewStatus: CertificatePreviewStatus;
+  previewCheckedAt: string;
+}
+
 export interface PortfolioDataProvider {
   getPublicPortfolio(): Promise<PublicPortfolioResponse>;
   submitContactInquiry(payload: ContactSubmissionPayload): Promise<ContactSubmissionResult>;
@@ -39,6 +47,15 @@ export interface PortfolioDataProvider {
   ): Promise<UpdateSectionResult<K>>;
   uploadImage(dataUrl: string, token: string): Promise<string>;
   deleteInquiry(id: string, token: string): Promise<void>;
+  resolveCertificationPreview(
+    payload: {
+      verificationUrl: string;
+      certificateImageUrl: string;
+      pdfPreviewUrl?: string;
+      forceRefresh?: boolean;
+    },
+    token: string
+  ): Promise<CertificatePreviewResolution>;
 }
 
 /**
@@ -130,6 +147,30 @@ class ApiDataProvider implements PortfolioDataProvider {
     if (!res.ok) {
       throw new Error('Failed to remove inquiry.');
     }
+  }
+
+  async resolveCertificationPreview(
+    payload: {
+      verificationUrl: string;
+      certificateImageUrl: string;
+      pdfPreviewUrl?: string;
+      forceRefresh?: boolean;
+    },
+    token: string
+  ): Promise<CertificatePreviewResolution> {
+    const res = await fetch(apiUrl('/api/admin/certifications/resolve-preview'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      throw new Error((json as { error?: string }).error || 'Failed to resolve certificate preview.');
+    }
+    return json as CertificatePreviewResolution;
   }
 }
 

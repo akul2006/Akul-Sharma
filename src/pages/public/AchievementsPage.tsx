@@ -11,6 +11,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { DEFAULT_SECTION_HEADINGS } from '../../data/initialPortfolio.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { PageTransition } from '../../components/ui/MotionPrimitives.tsx';
@@ -32,9 +33,83 @@ interface MediaPreviewModalState {
   url: string;
 }
 
+function CertificateImageBlock({
+  certName,
+  issuer,
+  primaryUrl,
+  fallbackUrl,
+  onOpenPreview,
+}: {
+  certName: string;
+  issuer: string;
+  primaryUrl: string;
+  fallbackUrl: string;
+  onOpenPreview: (modal: MediaPreviewModalState) => void;
+}) {
+  const [useFallback, setUseFallback] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const activeUrl = !useFallback && primaryUrl ? primaryUrl : fallbackUrl;
+
+  useEffect(() => {
+    setUseFallback(false);
+    setLoaded(false);
+    setFailed(false);
+  }, [primaryUrl, fallbackUrl]);
+
+  if (!activeUrl || failed) return null;
+
+  return (
+    <div className="pt-2">
+      <button
+        type="button"
+        onClick={() =>
+          onOpenPreview({
+            title: certName,
+            subtitle: issuer,
+            url: activeUrl,
+          })
+        }
+        aria-label={`View full certificate image for ${certName}`}
+        className="w-full rounded-xl border overflow-hidden block cursor-pointer group focus:outline-none focus-visible:ring-2 relative"
+        style={{
+          backgroundColor: 'var(--bg-canvas)',
+          borderColor: 'var(--border-hairline)',
+        }}
+      >
+        {!loaded && (
+          <div
+            className="w-full h-40 animate-pulse"
+            style={{ backgroundColor: 'var(--bg-surface-elevated)' }}
+          />
+        )}
+        <img
+          src={activeUrl}
+          alt={`${certName} certificate`}
+          loading="lazy"
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            if (!useFallback && fallbackUrl && fallbackUrl !== activeUrl) {
+              setUseFallback(true);
+              setLoaded(false);
+            } else {
+              setFailed(true);
+            }
+          }}
+          className={`w-full h-auto max-h-72 object-contain mx-auto p-2 transition-transform duration-200 group-hover:scale-[1.01] ${
+            loaded ? 'block' : 'hidden'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
 export function AchievementsPage() {
   const { portfolio, loading, error, refreshPortfolio } = usePortfolio();
   const { achievements, certifications, socialLinks, siteSettings, profile } = portfolio;
+  const headings = { ...DEFAULT_SECTION_HEADINGS, ...siteSettings.sectionHeadings };
 
   const [previewMedia, setPreviewMedia] = useState<MediaPreviewModalState | null>(null);
 
@@ -84,7 +159,7 @@ export function AchievementsPage() {
             className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-balance"
             style={{ color: 'var(--text-primary)' }}
           >
-            Achievements &amp; Certifications
+            {headings.achievementsPageHeading}
           </h1>
           <p className="text-base sm:text-lg leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             Every milestone represents an opportunity to learn, build, and grow. Here&apos;s a collection of
@@ -127,7 +202,7 @@ export function AchievementsPage() {
               className="font-display text-3xl font-bold tracking-tight"
               style={{ color: 'var(--text-primary)' }}
             >
-              Achievements
+              {headings.achievementsSectionHeading}
             </h2>
           </div>
 
@@ -315,7 +390,7 @@ export function AchievementsPage() {
                 className="font-display text-3xl font-bold tracking-tight"
                 style={{ color: 'var(--text-primary)' }}
               >
-                Featured Certifications
+                {headings.certificationsSectionHeading}
               </h2>
               <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 A collection of certifications, learning milestones, and achievements that reflect my commitment to continuous learning and technical growth.
@@ -356,6 +431,15 @@ export function AchievementsPage() {
                   const hasVerifyUrl = Boolean(cert.verificationUrl && isSafeHref(cert.verificationUrl));
                   const hasCertificateFile = Boolean(cert.certificateImageUrl && isSafeHref(cert.certificateImageUrl));
                   const fileIsPdf = isPdfMedia(cert.certificateImageUrl);
+                  const resolvedLinkImg =
+                    cert.resolvedImageUrl && isSafeHref(cert.resolvedImageUrl) ? cert.resolvedImageUrl : '';
+                  const pdfFallbackImg =
+                    cert.pdfPreviewUrl && isSafeHref(cert.pdfPreviewUrl)
+                      ? cert.pdfPreviewUrl
+                      : hasCertificateFile && !fileIsPdf
+                        ? cert.certificateImageUrl
+                        : '';
+                  const primaryPreviewImg = resolvedLinkImg || pdfFallbackImg;
                   const trackLabel = inferCertificationTrack(cert);
                   const hasIssueDate = Boolean(cert.issueDate?.trim());
                   const hasCredentialId = Boolean(cert.credentialId?.trim());
@@ -368,31 +452,6 @@ export function AchievementsPage() {
                         backgroundColor: 'var(--bg-surface)',
                       }}
                     >
-                      {hasCertificateFile && !fileIsPdf && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewMedia({
-                              title: cert.name,
-                              subtitle: cert.issuingOrganization,
-                              url: cert.certificateImageUrl,
-                            })
-                          }
-                          aria-label={`Preview certificate image for ${cert.name}`}
-                          className="aspect-[16/10] w-full border-b overflow-hidden block cursor-pointer focus:outline-none focus-visible:ring-2"
-                          style={{
-                            backgroundColor: 'var(--bg-canvas)',
-                            borderColor: 'var(--border-hairline)',
-                          }}
-                        >
-                          <SafeImage
-                            src={cert.certificateImageUrl}
-                            alt={`${cert.name} certificate`}
-                            className="w-full h-full object-contain p-2.5 transition-transform duration-200 group-hover:scale-[1.02]"
-                          />
-                        </button>
-                      )}
-
                       <div className="p-6 flex-1 flex flex-col justify-between gap-5">
                         <div className="space-y-4">
                           {/* Issuer identity row */}
@@ -449,7 +508,7 @@ export function AchievementsPage() {
                               </p>
                             )}
 
-                            {hasCertificateFile && fileIsPdf && (
+                            {hasCertificateFile && fileIsPdf && !pdfFallbackImg && (
                               <p
                                 className="text-xs font-medium inline-flex items-center gap-1.5"
                                 style={{ color: 'var(--text-muted)' }}
@@ -457,6 +516,16 @@ export function AchievementsPage() {
                                 <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span>PDF certificate attached</span>
                               </p>
+                            )}
+
+                            {primaryPreviewImg && (
+                              <CertificateImageBlock
+                                certName={cert.name}
+                                issuer={cert.issuingOrganization}
+                                primaryUrl={resolvedLinkImg}
+                                fallbackUrl={pdfFallbackImg}
+                                onOpenPreview={setPreviewMedia}
+                              />
                             )}
                           </div>
                         </div>
@@ -478,7 +547,7 @@ export function AchievementsPage() {
                                 }}
                               >
                                 <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>Verify Credential</span>
+                                <span>View Certificate</span>
                                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                               </a>
                             )}
@@ -501,7 +570,7 @@ export function AchievementsPage() {
                                 }}
                               >
                                 <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>View Certificate</span>
+                                <span>{hasVerifyUrl ? 'View Uploaded File' : 'View Certificate'}</span>
                               </button>
                             )}
 
@@ -518,7 +587,7 @@ export function AchievementsPage() {
                                 }}
                               >
                                 <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>View Certificate</span>
+                                <span>{hasVerifyUrl ? 'Open PDF' : 'View Certificate'}</span>
                                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                               </a>
                             )}
@@ -549,7 +618,7 @@ export function AchievementsPage() {
               className="font-display text-2xl font-bold tracking-tight"
               style={{ color: 'var(--text-primary)' }}
             >
-              Other Certifications
+              {headings.otherCertificationsHeading}
             </h2>
             <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               Explore my additional certifications, courses, and learning accomplishments on LinkedIn.

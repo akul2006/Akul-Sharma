@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Home, Menu, X } from 'lucide-react';
 import { ADMIN_ENTRY_ROUTE } from '../../constants/routes.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { ThemeSelector } from '../ui/ThemeSelector.tsx';
@@ -74,7 +74,7 @@ export function Navbar() {
         <Link
           to="/"
           onClick={handleBrandClick}
-          className="font-display text-base sm:text-xl font-bold tracking-tight whitespace-nowrap shrink-0"
+          className="font-display text-sm sm:text-xl font-bold tracking-tight whitespace-nowrap truncate min-w-0"
           style={{ color: 'var(--text-primary)' }}
         >
           Be Cool or Be Akul!
@@ -108,15 +108,30 @@ export function Navbar() {
           ))}
         </nav>
 
-        {/* Zone 3: Theme Selector + Mobile Menu toggle */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Zone 3: Mobile/Tablet Home + Theme Selector + Mobile Menu toggle */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <NavLink
+            to="/"
+            end
+            onClick={() => setMobileOpen(false)}
+            aria-label="Home"
+            className="lg:hidden h-10 sm:h-11 px-2.5 sm:px-3.5 rounded-lg border flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0"
+            style={({ isActive }) => ({
+              backgroundColor: isActive ? 'var(--accent-tint)' : 'var(--bg-surface)',
+              borderColor: isActive ? 'var(--accent-primary)' : 'var(--border-hairline)',
+              color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)',
+            })}
+          >
+            <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Home</span>
+          </NavLink>
           <ThemeSelector />
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="lg:hidden w-11 h-11 rounded-lg border flex items-center justify-center cursor-pointer"
+            className="lg:hidden w-10 h-10 sm:w-11 sm:h-11 rounded-lg border flex items-center justify-center cursor-pointer"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-hairline)',
@@ -138,7 +153,9 @@ export function Navbar() {
             borderColor: 'var(--border-hairline)',
           }}
         >
-          {navItems.map((item) => (
+          {navItems
+            .filter((item) => item.to !== '/')
+            .map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

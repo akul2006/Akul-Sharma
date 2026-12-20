@@ -57,17 +57,22 @@ import {
   StorageError,
   type AllowedStorageMimeType,
 } from './server/storageService.ts';
+import { resolveCertificationPreview } from './server/certificateService.ts';
+import { DEFAULT_SECTION_HEADINGS } from './src/data/initialPortfolio.ts';
 import type {
   AchievementItem,
   AndroidAppItem,
+  CertificatePreviewStatus,
   CertificationItem,
   ContentStatus,
   EducationItem,
+  EducationLevel,
   HeroConfig,
   PortfolioState,
   ProfileData,
   ProjectCategory,
   ProjectItem,
+  SectionHeadings,
   SiteSettings,
   SocialLinks,
   ThemeMode,
@@ -1287,6 +1292,23 @@ async function startServer() {
         res.status(400).json({ error: 'Certifications payload must be a list.' });
         return;
       }
+      let existingCertsMap = new Map<string, CertificationItem>();
+      try {
+        const currentAdmin = await repo.getAdminPortfolio();
+        existingCertsMap = new Map(
+          (currentAdmin.portfolio.certifications ?? []).map((c) => [c.id, c])
+        );
+      } catch {
+        // Proceed without prior state if unavailable
+      }
+
+      const VALID_PREVIEW_STATUSES: CertificatePreviewStatus[] = [
+        'none',
+        'link_image',
+        'pdf_preview',
+        'link_unverified',
+        'preview_failed',
+      ];
       const cleanedCertifications: CertificationItem[] = [];
       for (let i = 0; i < payload.length; i += 1) {
         const item = payload[i] as Record<string, unknown> | null;
@@ -1339,6 +1361,52 @@ async function startServer() {
           return;
         }
 
+        const prev = existingCertsMap.get(id);
+        let resolvedImageUrl =
+          typeof item.resolvedImageUrl === 'string' && isSafeMediaUrl(item.resolvedImageUrl.trim())
+            ? item.resolvedImageUrl.trim()
+            : prev?.resolvedImageUrl ?? '';
+        let pdfPreviewUrl =
+          typeof item.pdfPreviewUrl === 'string' && isSafeMediaUrl(item.pdfPreviewUrl.trim())
+            ? item.pdfPreviewUrl.trim()
+            : prev?.pdfPreviewUrl ?? '';
+        let previewStatus: CertificatePreviewStatus = VALID_PREVIEW_STATUSES.includes(
+          item.previewStatus as CertificatePreviewStatus
+        )
+          ? (item.previewStatus as CertificatePreviewStatus)
+          : prev?.previewStatus ?? 'none';
+        let previewCheckedAt =
+          typeof item.previewCheckedAt === 'string' ? item.previewCheckedAt : prev?.previewCheckedAt;
+
+        const verifyUrlChanged = (prev?.verificationUrl ?? '').trim() !== verificationUrl;
+        const fileUrlChanged = (prev?.certificateImageUrl ?? '').trim() !== certificateImageUrl;
+        const needsResolution =
+          verifyUrlChanged ||
+          fileUrlChanged ||
+          ((Boolean(verificationUrl) || Boolean(certificateImageUrl)) && previewStatus === 'none');
+
+        if (needsResolution && (verificationUrl || certificateImageUrl)) {
+          const resolved = await resolveCertificationPreview(
+            {
+              verificationUrl,
+              certificateImageUrl,
+              pdfPreviewUrl,
+              resolvedImageUrl,
+              previewStatus,
+            },
+            storageService,
+            { previousCertificateFileUrl: prev?.certificateImageUrl }
+          );
+          resolvedImageUrl = resolved.resolvedImageUrl;
+          pdfPreviewUrl = resolved.pdfPreviewUrl;
+          previewStatus = resolved.previewStatus;
+          previewCheckedAt = resolved.previewCheckedAt;
+        } else if (!verificationUrl && !certificateImageUrl) {
+          resolvedImageUrl = '';
+          pdfPreviewUrl = '';
+          previewStatus = 'none';
+        }
+
         cleanedCertifications.push({
           id,
           name,
@@ -1347,6 +1415,10 @@ async function startServer() {
           credentialId,
           verificationUrl,
           certificateImageUrl,
+          resolvedImageUrl,
+          pdfPreviewUrl,
+          previewStatus,
+          previewCheckedAt,
           featured: typeof item.featured === 'boolean' ? item.featured : true,
           orderIndex:
             typeof item.orderIndex === 'number' && Number.isFinite(item.orderIndex)
@@ -1473,6 +1545,7 @@ async function startServer() {
         res.status(400).json({ error: 'Education payload must be a list.' });
         return;
       }
+      const VALID_EDUCATION_LEVELS: EducationLevel[] = ['university', 'class12', 'class10'];
       const cleanedEducation: EducationItem[] = [];
       for (let i = 0; i < payload.length; i += 1) {
         const item = payload[i] as Record<string, unknown> | null;
@@ -1480,13 +1553,33 @@ async function startServer() {
           res.status(400).json({ error: 'Each education entry must be an object.' });
           return;
         }
-        const degree = typeof item.degree === 'string' ? item.degree.trim() : '';
-        const branch = typeof item.branch === 'string' ? item.branch.trim() : '';
+        const recordType: EducationLevel = VALID_EDUCATION_LEVELS.includes(
+          item.recordType as EducationLevel
+        )
+          ? (item.recordType as EducationLevel)
+          : 'university';
+        const isBoardRecord = recordType === 'class10' || recordType === 'class12';
+        const degree =
+          typeof item.degree === 'string' && item.degree.trim()
+            ? item.degree.trim()
+            : recordType === 'class12'
+              ? 'Class 12th (Senior Secondary)'
+              : recordType === 'class10'
+                ? 'Class 10th (Secondary)'
+                : '';
+        const branch =
+          typeof item.branch === 'string' && item.branch.trim()
+            ? item.branch.trim()
+            : isBoardRecord
+              ? 'Board Examination'
+              : '';
         const institution = typeof item.institution === 'string' ? item.institution.trim() : '';
         const academicYear = typeof item.academicYear === 'string' ? item.academicYear.trim() : '';
         const cgpa = typeof item.cgpa === 'string' ? item.cgpa.trim() : '';
         const sgpa = typeof item.sgpa === 'string' ? item.sgpa.trim() : '';
         const notes = typeof item.notes === 'string' ? item.notes.trim() : '';
+        const boardName = typeof item.boardName === 'string' ? item.boardName.trim() : '';
+        const passingYear = typeof item.passingYear === 'string' ? item.passingYear.trim() : '';
 
         if (!degree || degree.length > 160) {
           res.status(400).json({ error: 'Each education degree must be between 1 and 160 characters.' });
@@ -1496,21 +1589,72 @@ async function startServer() {
           res.status(400).json({ error: 'Each education branch must be between 1 and 160 characters.' });
           return;
         }
-        if (institution.length > 200 || academicYear.length > 80 || cgpa.length > 40 || sgpa.length > 40 || notes.length > 2000) {
+        if (
+          institution.length > 200 ||
+          academicYear.length > 80 ||
+          cgpa.length > 40 ||
+          sgpa.length > 40 ||
+          notes.length > 2000 ||
+          boardName.length > 160 ||
+          passingYear.length > 40
+        ) {
           res.status(400).json({ error: `One or more fields for "${degree}" exceed maximum length.` });
           return;
         }
+
+        let marksObtained: number | null = null;
+        let maxMarks: number | null = null;
+        let percentage: number | null = null;
+
+        if (isBoardRecord) {
+          if (!boardName) {
+            res.status(400).json({ error: `Board name is required for "${degree}".` });
+            return;
+          }
+          if (!institution) {
+            res.status(400).json({ error: `School/institution name is required for "${degree}".` });
+            return;
+          }
+          if (!passingYear) {
+            res.status(400).json({ error: `Passing year is required for "${degree}".` });
+            return;
+          }
+          const rawMarks = Number(item.marksObtained);
+          const rawMax = Number(item.maxMarks);
+          if (!Number.isFinite(rawMarks) || rawMarks < 0) {
+            res.status(400).json({ error: `Marks obtained for "${degree}" must be 0 or greater.` });
+            return;
+          }
+          if (!Number.isFinite(rawMax) || rawMax <= 0) {
+            res.status(400).json({ error: `Maximum marks for "${degree}" must be greater than 0.` });
+            return;
+          }
+          if (rawMarks > rawMax) {
+            res.status(400).json({ error: `Marks obtained cannot exceed maximum marks for "${degree}".` });
+            return;
+          }
+          marksObtained = Number(rawMarks.toFixed(2));
+          maxMarks = Number(rawMax.toFixed(2));
+          percentage = Number(((marksObtained / maxMarks) * 100).toFixed(2));
+        }
+
         cleanedEducation.push({
           id: toStableUuid(item.id, 'education'),
           degree,
           branch,
           institution,
-          academicYear,
+          academicYear: academicYear || passingYear,
           cgpa,
           sgpa,
-          isCurrent: Boolean(item.isCurrent),
+          isCurrent: isBoardRecord ? false : Boolean(item.isCurrent),
           notes,
           orderIndex: typeof item.orderIndex === 'number' && Number.isFinite(item.orderIndex) ? item.orderIndex : i + 1,
+          recordType,
+          boardName,
+          passingYear,
+          marksObtained,
+          maxMarks,
+          percentage,
         });
       }
       sanitizedPayload = cleanedEducation;
@@ -1597,6 +1741,25 @@ async function startServer() {
         return;
       }
 
+      const rawHeadings =
+        item.sectionHeadings && typeof item.sectionHeadings === 'object'
+          ? (item.sectionHeadings as Record<string, unknown>)
+          : {};
+      const cleanedHeadings: SectionHeadings = {};
+      for (const key of Object.keys(DEFAULT_SECTION_HEADINGS) as Array<keyof SectionHeadings>) {
+        const val = rawHeadings[key];
+        if (typeof val === 'string') {
+          const trimmed = val.trim();
+          if (trimmed.length > 200) {
+            res.status(400).json({ error: `Section heading "${key}" must be 200 characters or fewer.` });
+            return;
+          }
+          if (trimmed) {
+            cleanedHeadings[key] = trimmed;
+          }
+        }
+      }
+
       const cleanedSettings: SiteSettings = {
         siteTitle,
         tagline,
@@ -1607,6 +1770,7 @@ async function startServer() {
         showAndroidLabInNav: Boolean(item.showAndroidLabInNav),
         showCertificationsSection: Boolean(item.showCertificationsSection),
         contactFormNote,
+        sectionHeadings: cleanedHeadings,
         updatedAt: new Date().toISOString(),
       };
       sanitizedPayload = cleanedSettings;
@@ -1634,6 +1798,41 @@ async function startServer() {
       res.json({ ok: true });
     } catch (err) {
       handleRepositoryError(res, err, 'Failed to remove inquiry.');
+    }
+  });
+
+  app.post('/api/admin/certifications/resolve-preview', requireAdmin, async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const verificationUrl =
+      typeof body.verificationUrl === 'string' ? body.verificationUrl.trim() : '';
+    const certificateImageUrl =
+      typeof body.certificateImageUrl === 'string' ? body.certificateImageUrl.trim() : '';
+    const pdfPreviewUrl =
+      typeof body.pdfPreviewUrl === 'string' ? body.pdfPreviewUrl.trim() : '';
+    const forceRefresh = Boolean(body.forceRefresh);
+
+    if (verificationUrl.length > 1000 || (verificationUrl && !isSafeExternalUrl(verificationUrl))) {
+      res.status(400).json({ error: 'Verification URL must be a valid http:// or https:// URL.' });
+      return;
+    }
+    if (certificateImageUrl.length > 1000 || !isSafeMediaUrl(certificateImageUrl)) {
+      res.status(400).json({ error: 'Certificate media URL is invalid.' });
+      return;
+    }
+
+    try {
+      const result = await resolveCertificationPreview(
+        {
+          verificationUrl,
+          certificateImageUrl,
+          pdfPreviewUrl,
+        },
+        storageService,
+        { forceRefresh }
+      );
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      handleRepositoryError(res, err, 'Unable to resolve certificate preview.');
     }
   });
 

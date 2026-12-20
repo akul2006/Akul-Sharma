@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { DEFAULT_SECTION_HEADINGS } from '../../data/initialPortfolio.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { PageTransition } from '../../components/ui/MotionPrimitives.tsx';
@@ -33,6 +34,7 @@ const DISCIPLINE_SUMMARY: Array<{ category: PublicProjectCategory; summary: stri
 
 export function ProjectsPage() {
   const { portfolio } = usePortfolio();
+  const headings = { ...DEFAULT_SECTION_HEADINGS, ...portfolio.siteSettings.sectionHeadings };
   const [selectedCategory, setSelectedCategory] = useState<'All' | PublicProjectCategory>('All');
 
   useDocumentMeta({
@@ -97,7 +99,7 @@ export function ProjectsPage() {
                 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-balance"
                 style={{ color: 'var(--text-primary)' }}
               >
-                Software &amp; Engineering Showcase
+                {headings.projectsPageHeading}
               </h1>
               <p className="text-base sm:text-lg leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                 Organized across Web Development, AI-Powered Applications, and Experimental builds. Entries marked as Placeholder Slots are structured templates ready for verified project publications via Admin.
@@ -109,7 +111,7 @@ export function ProjectsPage() {
                 className="font-display text-xl sm:text-2xl font-bold"
                 style={{ color: 'var(--text-primary)' }}
               >
-                Project Overview
+                {headings.projectsOverviewHeading}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-8">
                 {DISCIPLINE_SUMMARY.map((item) => {

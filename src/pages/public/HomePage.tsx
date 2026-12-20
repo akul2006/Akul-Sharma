@@ -9,6 +9,7 @@ import {
   Layers,
   Smartphone,
 } from 'lucide-react';
+import { DEFAULT_SECTION_HEADINGS } from '../../data/initialPortfolio.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { SafeImage } from '../../components/ui/SafeImage.tsx';
@@ -24,6 +25,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const { profile, hero, education, projects, androidApps, achievements, socialLinks, siteSettings } =
     portfolio;
+  const headings = { ...DEFAULT_SECTION_HEADINGS, ...siteSettings.sectionHeadings };
 
   useDocumentMeta({
     title: siteSettings.siteTitle,
@@ -260,13 +262,13 @@ export function HomePage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
             <div className="lg:col-span-4 space-y-1.5">
               <p className="text-xs sm:text-[13px] font-semibold tracking-wide" style={{ color: 'var(--accent-primary)' }}>
-                01. Identity & Direction
+                {headings.homeAboutEyebrow}
               </p>
               <h2
                 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-tight text-balance"
                 style={{ color: 'var(--text-primary)' }}
               >
-                Grounded in fundamentals, oriented toward building.
+                {headings.homeAboutHeading}
               </h2>
             </div>
 
@@ -303,13 +305,13 @@ export function HomePage() {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
             <div>
               <p className="text-xs sm:text-[13px] font-semibold tracking-wide mb-1" style={{ color: 'var(--accent-primary)' }}>
-                02. Selected Work
+                {headings.homeProjectsEyebrow}
               </p>
               <h2
                 className="font-display text-[clamp(1.85rem,3.2vw,2.75rem)] font-bold text-balance"
                 style={{ color: 'var(--text-primary)' }}
               >
-                Engineering & Product Projects
+                {headings.homeProjectsHeading}
               </h2>
             </div>
             <Link
@@ -368,7 +370,7 @@ export function HomePage() {
               </div>
 
               <h2 className="font-display text-[clamp(2rem,3.6vw,3rem)] font-bold tracking-tight text-balance">
-                ANDROID DEVELOPMENT LAB
+                {headings.homeAndroidLabHeading}
               </h2>
 
               <p className="text-base sm:text-[17px] leading-[1.6] max-w-2xl opacity-90">
@@ -506,7 +508,7 @@ export function HomePage() {
               <div>
                 <div className="flex items-center gap-2 text-xs sm:text-[13px] font-semibold mb-2.5" style={{ color: 'var(--accent-primary)' }}>
                   <Award className="w-4 h-4" aria-hidden="true" />
-                  <span>Verified Achievement</span>
+                  <span>{headings.homeAchievementEyebrow}</span>
                 </div>
                 <h3 className="font-display text-2xl sm:text-[26px] font-bold mb-2 text-balance" style={{ color: 'var(--text-primary)' }}>
                   {achievements[0]?.title || 'First Prize — University Internal Hackathon'}
@@ -536,10 +538,10 @@ export function HomePage() {
               <div>
                 <div className="flex items-center gap-2 text-xs sm:text-[13px] font-semibold mb-2.5" style={{ color: 'var(--accent-primary)' }}>
                   <Layers className="w-4 h-4" aria-hidden="true" />
-                  <span>Collaboration & Opportunities</span>
+                  <span>{headings.homeContactEyebrow}</span>
                 </div>
                 <h3 className="font-display text-2xl sm:text-[26px] font-bold mb-2 text-balance" style={{ color: 'var(--text-primary)' }}>
-                  Open to engineering discussions, collaborations, and builder conversations.
+                  {headings.homeContactHeading}
                 </h3>
                 <p className="text-[15px] sm:text-base leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   Connect directly via verified LinkedIn or GitHub profiles, or leave a note through the contact page.

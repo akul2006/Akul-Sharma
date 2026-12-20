@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Check, Moon, Palette, Save, Sparkles, Sun, Trash2 } from 'lucide-react';
 import type {
   ContactInquiry,
+  SectionHeadings,
   SiteSettings,
   ThemeMode,
   VibgyorPresetId,
 } from '../../../types/portfolio.ts';
+import { DEFAULT_SECTION_HEADINGS } from '../../../data/initialPortfolio.ts';
 import { VIBGYOR_PRESETS, getVibgyorPreset } from '../../../theme/vibgyorPresets.ts';
 import { useTheme } from '../../../context/ThemeContext.tsx';
 import { TwoFactorSecuritySection } from '../components/TwoFactorSecuritySection.tsx';
@@ -21,6 +23,71 @@ export function AppearanceStudioModule({
 }) {
   const { resetVisitorThemeToSiteDefault, setVisitorVibgyorPreset, setVisitorTheme } = useTheme();
   const [form, setForm] = useState<SiteSettings>(initial);
+
+  const headings: Required<SectionHeadings> = {
+    ...DEFAULT_SECTION_HEADINGS,
+    ...(form.sectionHeadings ?? {}),
+  };
+
+  const updateHeading = (key: keyof SectionHeadings, value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      sectionHeadings: {
+        ...(prev.sectionHeadings ?? {}),
+        [key]: value,
+      },
+    }));
+  };
+
+  const HEADING_GROUPS: Array<{
+    group: string;
+    fields: Array<{ key: keyof SectionHeadings; label: string }>;
+  }> = [
+    {
+      group: 'Home Page',
+      fields: [
+        { key: 'homeAboutEyebrow', label: 'About Preview Eyebrow' },
+        { key: 'homeAboutHeading', label: 'About Preview Heading' },
+        { key: 'homeProjectsEyebrow', label: 'Projects Eyebrow' },
+        { key: 'homeProjectsHeading', label: 'Projects Heading' },
+        { key: 'homeAndroidLabHeading', label: 'Android Lab Heading' },
+        { key: 'homeAchievementEyebrow', label: 'Achievement Card Eyebrow' },
+        { key: 'homeContactEyebrow', label: 'Contact Card Eyebrow' },
+        { key: 'homeContactHeading', label: 'Contact Card Heading' },
+      ],
+    },
+    {
+      group: 'About Page',
+      fields: [
+        { key: 'aboutEducationHeading', label: 'Education Section Heading' },
+        { key: 'aboutJourneyHeading', label: 'Development Journey Heading' },
+        { key: 'aboutApproachHeading', label: 'How I Approach Work Heading' },
+        { key: 'aboutInterestsHeading', label: 'Interests & Future Path Heading' },
+        { key: 'aboutExploringHeading', label: 'Currently Exploring Heading' },
+        { key: 'aboutTechStackHeading', label: 'Technology Stack Heading' },
+      ],
+    },
+    {
+      group: 'Projects & Android Lab',
+      fields: [
+        { key: 'projectsPageHeading', label: 'Projects Page Main Heading' },
+        { key: 'projectsOverviewHeading', label: 'Projects Overview Heading' },
+        { key: 'androidLabPageHeading', label: 'Android Lab Page Heading' },
+        { key: 'androidLabCatalogHeading', label: 'Android Lab Catalog Heading' },
+      ],
+    },
+    {
+      group: 'Achievements, Certificates & Contact',
+      fields: [
+        { key: 'achievementsPageHeading', label: 'Achievements & Certifications Page Heading' },
+        { key: 'achievementsSectionHeading', label: 'Achievements Section Heading' },
+        { key: 'certificationsSectionHeading', label: 'Featured Certifications Heading' },
+        { key: 'otherCertificationsHeading', label: 'Other Certifications Heading' },
+        { key: 'contactPageHeading', label: 'Contact Page Main Heading' },
+        { key: 'contactChannelsHeading', label: 'Verified Channels Heading' },
+      ],
+    },
+  ];
 
   const selectedPreset = getVibgyorPreset(form.vibgyorPreset);
 
@@ -311,6 +378,71 @@ export function WebsiteSettingsModule({
 }) {
   const [form, setForm] = useState<SiteSettings>(initial);
 
+  const headings: Required<SectionHeadings> = {
+    ...DEFAULT_SECTION_HEADINGS,
+    ...(form.sectionHeadings ?? {}),
+  };
+
+  const updateHeading = (key: keyof SectionHeadings, value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      sectionHeadings: {
+        ...(prev.sectionHeadings ?? {}),
+        [key]: value,
+      },
+    }));
+  };
+
+  const HEADING_GROUPS: Array<{
+    group: string;
+    fields: Array<{ key: keyof SectionHeadings; label: string }>;
+  }> = [
+    {
+      group: 'Home Page',
+      fields: [
+        { key: 'homeAboutEyebrow', label: 'About Preview Eyebrow' },
+        { key: 'homeAboutHeading', label: 'About Preview Heading' },
+        { key: 'homeProjectsEyebrow', label: 'Projects Eyebrow' },
+        { key: 'homeProjectsHeading', label: 'Projects Heading' },
+        { key: 'homeAndroidLabHeading', label: 'Android Lab Heading' },
+        { key: 'homeAchievementEyebrow', label: 'Achievement Card Eyebrow' },
+        { key: 'homeContactEyebrow', label: 'Contact Card Eyebrow' },
+        { key: 'homeContactHeading', label: 'Contact Card Heading' },
+      ],
+    },
+    {
+      group: 'About Page',
+      fields: [
+        { key: 'aboutEducationHeading', label: 'Education Section Heading' },
+        { key: 'aboutJourneyHeading', label: 'Development Journey Heading' },
+        { key: 'aboutApproachHeading', label: 'How I Approach Work Heading' },
+        { key: 'aboutInterestsHeading', label: 'Interests & Future Path Heading' },
+        { key: 'aboutExploringHeading', label: 'Currently Exploring Heading' },
+        { key: 'aboutTechStackHeading', label: 'Technology Stack Heading' },
+      ],
+    },
+    {
+      group: 'Projects & Android Lab',
+      fields: [
+        { key: 'projectsPageHeading', label: 'Projects Page Main Heading' },
+        { key: 'projectsOverviewHeading', label: 'Projects Overview Heading' },
+        { key: 'androidLabPageHeading', label: 'Android Lab Page Heading' },
+        { key: 'androidLabCatalogHeading', label: 'Android Lab Catalog Heading' },
+      ],
+    },
+    {
+      group: 'Achievements, Certificates & Contact',
+      fields: [
+        { key: 'achievementsPageHeading', label: 'Achievements & Certifications Page Heading' },
+        { key: 'achievementsSectionHeading', label: 'Achievements Section Heading' },
+        { key: 'certificationsSectionHeading', label: 'Featured Certifications Heading' },
+        { key: 'otherCertificationsHeading', label: 'Other Certifications Heading' },
+        { key: 'contactPageHeading', label: 'Contact Page Main Heading' },
+        { key: 'contactChannelsHeading', label: 'Verified Channels Heading' },
+      ],
+    },
+  ];
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     await onSave({ ...form, updatedAt: new Date().toISOString() });
@@ -421,6 +553,62 @@ export function WebsiteSettingsModule({
               />
               Show Certifications Section
             </label>
+          </div>
+        </div>
+
+        {/* Editable Section Headings */}
+        <div
+          className="rounded-2xl border p-6 space-y-5"
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-hairline)' }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Section Headings
+              </h3>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Customize public page and section headings. Click &quot;Save Settings&quot; above to publish changes.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setForm((prev) => ({ ...prev, sectionHeadings: { ...DEFAULT_SECTION_HEADINGS } }))}
+              className="px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer self-start sm:self-auto"
+              style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-secondary)' }}
+            >
+              Reset Headings to Defaults
+            </button>
+          </div>
+
+          <div className="space-y-6">
+            {HEADING_GROUPS.map((grp) => (
+              <div key={grp.group} className="space-y-3 pt-4 border-t first:pt-0 first:border-t-0" style={{ borderColor: 'var(--border-hairline)' }}>
+                <p className="text-xs font-semibold tracking-wide" style={{ color: 'var(--accent-primary)' }}>
+                  {grp.group}
+                </p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {grp.fields.map((field) => (
+                    <div key={field.key} className="space-y-1.5">
+                      <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        {field.label}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={200}
+                        value={headings[field.key]}
+                        onChange={(e) => updateHeading(field.key, e.target.value)}
+                        className="w-full h-10 px-3 rounded-lg border text-sm"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-hairline)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </form>

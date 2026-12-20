@@ -237,6 +237,7 @@ export function collectPortfolioMediaUrls(portfolio: PortfolioState): Set<string
 
   for (const cert of portfolio.certifications ?? []) {
     add(cert.certificateImageUrl);
+    add(cert.pdfPreviewUrl);
   }
 
   return urls;

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, CheckCircle2, Info, Mail, Send } from 'lucide-react';
+import { DEFAULT_SECTION_HEADINGS } from '../../data/initialPortfolio.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { portfolioService } from '../../services/dataProvider.ts';
@@ -9,6 +10,7 @@ import { isSafeHref } from '../../utils/colorContrast.ts';
 export function ContactPage() {
   const { portfolio, persistenceMode } = usePortfolio();
   const { profile, socialLinks, siteSettings } = portfolio;
+  const headings = { ...DEFAULT_SECTION_HEADINGS, ...siteSettings.sectionHeadings };
 
   useDocumentMeta({
     title: `Contact — ${profile.displayName}`,
@@ -56,7 +58,7 @@ export function ContactPage() {
             Direct Connection
           </p>
           <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-balance" style={{ color: 'var(--text-primary)' }}>
-            Start a Conversation
+            {headings.contactPageHeading}
           </h1>
           <p className="text-base sm:text-lg leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             Open to conversations with recruiters, startup founders, engineering peers, and collaborators interested in software engineering, AI workflows, and Android development.
@@ -74,7 +76,7 @@ export function ContactPage() {
               }}
             >
               <h2 className="font-display text-xl font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Verified Channels
+                {headings.contactChannelsHeading}
               </h2>
 
               <div className="space-y-3">

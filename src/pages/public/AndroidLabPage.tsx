@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Code2, Cpu, Layers, Smartphone } from 'lucide-react';
+import { DEFAULT_SECTION_HEADINGS } from '../../data/initialPortfolio.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { PageTransition } from '../../components/ui/MotionPrimitives.tsx';
@@ -11,7 +12,8 @@ import { handleDetailLinkClick } from '../../utils/returnNavigation.ts';
 export function AndroidLabPage() {
   const { portfolio } = usePortfolio();
   const navigate = useNavigate();
-  const { androidApps, profile } = portfolio;
+  const { androidApps, profile, siteSettings } = portfolio;
+  const headings = { ...DEFAULT_SECTION_HEADINGS, ...siteSettings.sectionHeadings };
 
   const eligibleAndroidApps = useMemo(
     () => androidApps.filter((app) => app.status === 'published' || app.status === 'placeholder'),
@@ -46,17 +48,17 @@ export function AndroidLabPage() {
     benchApps.findIndex((a) => a.id === selectedId)
   );
   const activeApp = benchApps[activeIndex] ?? benchApps[0] ?? null;
+  const isFirstBenchApp = activeIndex <= 0;
+  const isLastBenchApp = activeIndex >= benchApps.length - 1;
 
   const goPrevBenchApp = () => {
-    if (benchApps.length <= 1) return;
-    const prevIdx = (activeIndex - 1 + benchApps.length) % benchApps.length;
-    setSelectedId(benchApps[prevIdx].id);
+    if (isFirstBenchApp) return;
+    setSelectedId(benchApps[activeIndex - 1].id);
   };
 
   const goNextBenchApp = () => {
-    if (benchApps.length <= 1) return;
-    const nextIdx = (activeIndex + 1) % benchApps.length;
-    setSelectedId(benchApps[nextIdx].id);
+    if (isLastBenchApp) return;
+    setSelectedId(benchApps[activeIndex + 1].id);
   };
 
   return (
@@ -79,7 +81,7 @@ export function AndroidLabPage() {
               </div>
 
               <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-balance">
-                ANDROID DEVELOPMENT LAB
+                {headings.androidLabPageHeading}
               </h1>
 
               <p className="text-base sm:text-lg leading-relaxed max-w-2xl opacity-90">
@@ -247,8 +249,9 @@ export function AndroidLabPage() {
                         <button
                           type="button"
                           onClick={goPrevBenchApp}
+                          disabled={isFirstBenchApp}
                           aria-label="Previous featured Android app"
-                          className="w-11 h-11 rounded-lg border flex items-center justify-center transition-colors cursor-pointer"
+                          className="w-11 h-11 rounded-lg border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                           style={{
                             backgroundColor: 'var(--bg-surface-elevated)',
                             borderColor: 'var(--border-hairline)',
@@ -260,8 +263,9 @@ export function AndroidLabPage() {
                         <button
                           type="button"
                           onClick={goNextBenchApp}
+                          disabled={isLastBenchApp}
                           aria-label="Next featured Android app"
-                          className="w-11 h-11 rounded-lg border flex items-center justify-center transition-colors cursor-pointer"
+                          className="w-11 h-11 rounded-lg border flex items-center justify-center transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                           style={{
                             backgroundColor: 'var(--bg-surface-elevated)',
                             borderColor: 'var(--border-hairline)',
@@ -296,7 +300,7 @@ export function AndroidLabPage() {
             <div>
               <div className="flex items-center justify-between mb-6">
                 <h2 className="font-display text-2xl sm:text-3xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                  Android Application Catalog
+                  {headings.androidLabCatalogHeading}
                 </h2>
                 <span className="text-xs font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
                   {catalogApps.length} {catalogApps.length === 1 ? 'application' : 'applications'}
