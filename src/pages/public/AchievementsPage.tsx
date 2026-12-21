@@ -17,6 +17,7 @@ import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { PageTransition } from '../../components/ui/MotionPrimitives.tsx';
 import { SafeImage } from '../../components/ui/SafeImage.tsx';
 import { IssuerLogoMark, inferCertificationTrack } from '../../components/credentials/IssuerIdentity.tsx';
+import { apiUrl } from '../../utils/apiUrl.ts';
 import { isSafeHref } from '../../utils/colorContrast.ts';
 
 const DEFAULT_LINKEDIN_URL = 'https://www.linkedin.com/in/akulsharma22/';
@@ -535,22 +536,20 @@ export function AchievementsPage() {
                             className="pt-4 border-t flex flex-wrap items-center gap-2.5"
                             style={{ borderColor: 'var(--border-hairline)' }}
                           >
-                            {hasVerifyUrl && (
-                              <a
-                                href={cert.verificationUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
-                                style={{
-                                  backgroundColor: 'var(--accent-primary)',
-                                  color: 'var(--accent-contrast)',
-                                }}
-                              >
-                                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>View Certificate</span>
-                                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                              </a>
-                            )}
+                            <a
+                              href={apiUrl(`/api/certificates/${encodeURIComponent(cert.id)}/view`)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+                              style={{
+                                backgroundColor: 'var(--accent-primary)',
+                                color: 'var(--accent-contrast)',
+                              }}
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>View Certificate</span>
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                            </a>
 
                             {hasCertificateFile && !fileIsPdf && (
                               <button
@@ -570,11 +569,11 @@ export function AchievementsPage() {
                                 }}
                               >
                                 <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{hasVerifyUrl ? 'View Uploaded File' : 'View Certificate'}</span>
+                                <span>View Uploaded File</span>
                               </button>
                             )}
 
-                            {hasCertificateFile && fileIsPdf && (
+                            {hasVerifyUrl && hasCertificateFile && fileIsPdf && (
                               <a
                                 href={cert.certificateImageUrl}
                                 target="_blank"
@@ -587,7 +586,7 @@ export function AchievementsPage() {
                                 }}
                               >
                                 <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{hasVerifyUrl ? 'Open PDF' : 'View Certificate'}</span>
+                                <span>Open PDF</span>
                                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                               </a>
                             )}

@@ -57,7 +57,10 @@ import {
   StorageError,
   type AllowedStorageMimeType,
 } from './server/storageService.ts';
-import { resolveCertificationPreview } from './server/certificateService.ts';
+import {
+  resolveCertificateViewDestination,
+  resolveCertificationPreview,
+} from './server/certificateService.ts';
 import { DEFAULT_SECTION_HEADINGS } from './src/data/initialPortfolio.ts';
 import type {
   AchievementItem,
@@ -375,6 +378,90 @@ async function startServer() {
       });
     } catch (err) {
       handleRepositoryError(res, err, 'Failed to load portfolio content.');
+    }
+  });
+
+  // Public Certificate View Redirect (with PDF fallback)
+  app.get('/api/certificates/:id/view', async (req, res) => {
+    const certId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    const renderUnavailable = (title: string, message: string) => `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${title}</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; display: grid; place-items: center; min-height: 100vh; margin: 0; padding: 24px; }
+      .card { max-width: 460px; background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 28px; text-align: center; }
+      h1 { font-size: 20px; margin: 0 0 10px; }
+      p { font-size: 14px; line-height: 1.6; color: #cbd5e1; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>${title}</h1>
+      <p>${message}</p>
+    </div>
+  </body>
+</html>`;
+
+    if (!certId) {
+      res
+        .status(404)
+        .type('html')
+        .send(
+          renderUnavailable(
+            'Certificate Not Found',
+            'This certificate is not publicly available.'
+          )
+        );
+      return;
+    }
+
+    try {
+      const publicPortfolio = await repo.getPublicPortfolio();
+      const cert = (publicPortfolio.certifications ?? []).find(
+        (c) => c.id === certId && c.status === 'published'
+      );
+      if (!cert) {
+        res
+          .status(404)
+          .type('html')
+          .send(
+            renderUnavailable(
+              'Certificate Not Found',
+              'This certificate is not publicly available.'
+            )
+          );
+        return;
+      }
+
+      const resolved = await resolveCertificateViewDestination(cert);
+      if (!resolved.available) {
+        res
+          .status(404)
+          .type('html')
+          .send(
+            renderUnavailable(
+              'Certificate Currently Unavailable',
+              'Neither an active verification link nor an uploaded certificate file is currently available for this credential.'
+            )
+          );
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.redirect(302, resolved.destinationUrl);
+    } catch {
+      res
+        .status(503)
+        .type('html')
+        .send(
+          renderUnavailable(
+            'Certificate Currently Unavailable',
+            'Unable to open this certificate right now. Please try again later.'
+          )
+        );
     }
   });
 

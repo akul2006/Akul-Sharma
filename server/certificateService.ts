@@ -6,7 +6,7 @@ import net from 'net';
 import path from 'path';
 import type { CertificatePreviewStatus, CertificationItem } from '../src/types/portfolio.ts';
 import { UPLOADS_DIR } from './store.ts';
-import type { StorageService } from './storageService.ts';
+import { extractPortfolioAssetPath, type StorageService } from './storageService.ts';
 
 const FETCH_TIMEOUT_MS = 8000;
 const PDF_RENDER_TIMEOUT_MS = 12_000;
@@ -18,6 +18,8 @@ const MAX_RENDER_DIMENSION = 2400;
 const MIN_CERTIFICATE_IMAGE_BYTES = 4096;
 const MAX_REDIRECTS = 3;
 const LINK_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
+const USABLE_LINK_SUCCESS_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const USABLE_LINK_FAILURE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface LinkCheckCacheEntry {
   resolvedImageUrl: string;
@@ -25,7 +27,14 @@ interface LinkCheckCacheEntry {
   checkedAt: number;
 }
 
+interface UsableLinkCacheEntry {
+  usable: boolean;
+  finalUrl: string;
+  checkedAt: number;
+}
+
 const linkCheckCache = new Map<string, LinkCheckCacheEntry>();
+const usableLinkCache = new Map<string, UsableLinkCacheEntry>();
 
 function ipv4ToInt(ip: string): number {
   const parts = ip.split('.').map((n) => Number.parseInt(n, 10));
@@ -651,5 +660,106 @@ export async function resolveCertificationPreview(
     pdfPreviewUrl,
     previewStatus,
     previewCheckedAt: nowIso,
+  };
+}
+
+function isSoftErrorHtmlPage(html: string): boolean {
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  const titleText = (titleMatch?.[1] ?? '').replace(/<[^>]+>/g, ' ').trim();
+  const h1Text = (h1Match?.[1] ?? '').replace(/<[^>]+>/g, ' ').trim();
+  const combined = `${titleText} ${h1Text}`.trim();
+  if (!combined) return false;
+  return /\b(404|403|500|502|503|not found|page not found|error 404|forbidden|access denied|certificate not found|credential not found|invalid credential|expired link|this page isn'?t available)\b/i.test(
+    combined
+  );
+}
+
+export async function checkVerificationUrlUsable(
+  verificationUrl: string,
+  forceRefresh = false
+): Promise<{ usable: boolean; finalUrl: string }> {
+  const trimmed = verificationUrl.trim();
+  if (!trimmed) {
+    return { usable: false, finalUrl: '' };
+  }
+
+  const cached = usableLinkCache.get(trimmed);
+  if (!forceRefresh && cached) {
+    const ttl = cached.usable ? USABLE_LINK_SUCCESS_TTL_MS : USABLE_LINK_FAILURE_TTL_MS;
+    if (Date.now() - cached.checkedAt < ttl) {
+      return { usable: cached.usable, finalUrl: cached.finalUrl };
+    }
+  }
+
+  try {
+    const res = await safeFetchWithRedirects(
+      trimmed,
+      MAX_IMAGE_BYTES,
+      'text/html,application/xhtml+xml,application/pdf,image/png,image/jpeg,image/webp,image/gif;q=0.9,*/*;q=0.1'
+    );
+
+    const ct = res.contentType.split(';')[0].trim();
+    let usable = false;
+
+    if (ct.startsWith('image/')) {
+      usable = isValidImageBuffer(res.buffer, res.contentType);
+    } else if (ct === 'application/pdf') {
+      usable = res.buffer.byteLength >= 64 && res.buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+    } else if (ct === 'text/html' || ct === 'application/xhtml+xml') {
+      const snippet = res.buffer.subarray(0, MAX_HTML_BYTES).toString('utf8');
+      usable = res.buffer.byteLength >= 128 && !isSoftErrorHtmlPage(snippet);
+    }
+
+    const finalUrl = usable ? res.finalUrl : '';
+    usableLinkCache.set(trimmed, { usable, finalUrl, checkedAt: Date.now() });
+    return { usable, finalUrl };
+  } catch {
+    usableLinkCache.set(trimmed, { usable: false, finalUrl: '', checkedAt: Date.now() });
+    return { usable: false, finalUrl: '' };
+  }
+}
+
+function isSafeRedirectFallbackPath(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (/^\/uploads\/[a-zA-Z0-9._-]+$/.test(trimmed)) {
+    return true;
+  }
+  return extractPortfolioAssetPath(trimmed) !== null;
+}
+
+export async function resolveCertificateViewDestination(
+  cert: Pick<CertificationItem, 'verificationUrl' | 'certificateImageUrl'>,
+  options: { forceRefresh?: boolean } = {}
+): Promise<
+  | { available: true; destinationUrl: string; source: 'verification_url' | 'pdf' }
+  | { available: false; destinationUrl: ''; source: 'unavailable' }
+> {
+  const verifyUrl = cert.verificationUrl?.trim() || '';
+  if (verifyUrl) {
+    const check = await checkVerificationUrlUsable(verifyUrl, Boolean(options.forceRefresh));
+    if (check.usable && check.finalUrl) {
+      return {
+        available: true,
+        destinationUrl: check.finalUrl,
+        source: 'verification_url',
+      };
+    }
+  }
+
+  const fileUrl = cert.certificateImageUrl?.trim() || '';
+  if (fileUrl && isSafeRedirectFallbackPath(fileUrl)) {
+    return {
+      available: true,
+      destinationUrl: fileUrl,
+      source: 'pdf',
+    };
+  }
+
+  return {
+    available: false,
+    destinationUrl: '',
+    source: 'unavailable',
   };
 }
