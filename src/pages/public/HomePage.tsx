@@ -13,6 +13,7 @@ import { DEFAULT_SECTION_HEADINGS } from '../../data/initialPortfolio.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { useDocumentMeta } from '../../hooks/useDocumentMeta.ts';
 import { SafeImage } from '../../components/ui/SafeImage.tsx';
+import { OvalPortraitFrame } from '../../components/ui/OvalPortraitFrame.tsx';
 import { DeviceMockup } from '../../components/ui/DeviceMockup.tsx';
 import { PageTransition, RevealBlock } from '../../components/ui/MotionPrimitives.tsx';
 import { ProjectCard } from '../../components/shared/ProjectCard.tsx';
@@ -152,56 +153,15 @@ export function HomePage() {
               </div>
             </div>
 
-            {/* Right Column: Perfect 1:1 Circular Profile Photograph with Soft Ambient Glow */}
+            {/* Right Column: Vertical Oval Profile Photograph with Soft Ambient Glow */}
             {hero.showPortrait && (
               <div className="lg:col-span-5 flex items-center justify-center py-2">
-                <div className="relative w-56 sm:w-68 md:w-76 lg:w-[350px] xl:w-[380px] aspect-square flex items-center justify-center shrink-0">
-                  {/* Outer atmospheric radial bloom */}
-                  <div
-                    aria-hidden="true"
-                    className="portrait-ambient-aura pointer-events-none absolute -inset-6 sm:-inset-8 rounded-full blur-3xl"
-                    style={{
-                      opacity: 'var(--portrait-glow-opacity, 0.38)',
-                      background:
-                        'radial-gradient(circle at 38% 36%, var(--accent-primary) 0%, color-mix(in srgb, var(--accent-secondary) 75%, transparent) 46%, transparent 74%)',
-                    }}
-                  />
-                  {/* Inner soft luminous halo */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-2 rounded-full blur-xl"
-                    style={{
-                      background:
-                        'radial-gradient(circle, color-mix(in srgb, var(--accent-primary) 34%, transparent) 0%, transparent 72%)',
-                    }}
-                  />
-                  {/* Crisp Circular Frame */}
-                  <div
-                    className="relative z-10 w-full h-full rounded-full border-2 p-1.5"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'color-mix(in srgb, var(--accent-primary) 38%, var(--border-strong))',
-                      boxShadow:
-                        '0 14px 38px -10px color-mix(in srgb, var(--accent-primary) 34%, transparent)',
-                    }}
-                  >
-                    <div className="w-full h-full rounded-full overflow-hidden">
-                      <SafeImage
-                        src={hero.photoUrl}
-                        alt={hero.photoAlt || profile.profilePhotoAlt}
-                        objectPosition={
-                          !hero.photoObjectPosition || hero.photoObjectPosition === 'center top'
-                            ? '50% 20%'
-                            : hero.photoObjectPosition
-                        }
-                        fallbackVariant="portrait"
-                        fallbackTitle={`${profile.displayName} Portrait`}
-                        loading="eager"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  </div>
-                </div>
+                <OvalPortraitFrame
+                  src={hero.photoUrl}
+                  alt={hero.photoAlt || profile.profilePhotoAlt}
+                  photoObjectPosition={hero.photoObjectPosition}
+                  fallbackTitle={`${profile.displayName} Portrait`}
+                />
               </div>
             )}
           </div>
