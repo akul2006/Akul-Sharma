@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Home, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { ADMIN_ENTRY_ROUTE } from '../../constants/routes.ts';
 import { usePortfolio } from '../../context/PortfolioContext.tsx';
 import { ThemeSelector } from '../ui/ThemeSelector.tsx';
@@ -108,23 +108,8 @@ export function Navbar() {
           ))}
         </nav>
 
-        {/* Zone 3: Mobile/Tablet Home + Theme Selector + Mobile Menu toggle */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          <NavLink
-            to="/"
-            end
-            onClick={() => setMobileOpen(false)}
-            aria-label="Home"
-            className="lg:hidden h-10 sm:h-11 px-2.5 sm:px-3.5 rounded-lg border flex items-center justify-center gap-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0"
-            style={({ isActive }) => ({
-              backgroundColor: isActive ? 'var(--accent-tint)' : 'var(--bg-surface)',
-              borderColor: isActive ? 'var(--accent-primary)' : 'var(--border-hairline)',
-              color: isActive ? 'var(--accent-primary)' : 'var(--text-primary)',
-            })}
-          >
-            <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Home</span>
-          </NavLink>
+        {/* Zone 3: Theme Selector + Mobile Menu toggle */}
+        <div className="flex items-center gap-2.5 shrink-0">
           <ThemeSelector />
           <button
             type="button"
