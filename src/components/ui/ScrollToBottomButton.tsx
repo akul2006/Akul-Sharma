@@ -78,7 +78,7 @@ export function ScrollToBottomButton() {
       title="Scroll to bottom"
       tabIndex={visible ? 0 : -1}
       aria-hidden={!visible}
-      className={`fixed bottom-[4.5rem] right-5 sm:bottom-[5.25rem] sm:right-7 z-30 w-11 h-11 rounded-full shadow-lg flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer ${
+      className={`fixed bottom-[8rem] right-5 sm:bottom-[8.75rem] sm:right-7 z-30 w-11 h-11 rounded-full shadow-lg flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer ${
         visible
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-3 pointer-events-none'

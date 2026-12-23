@@ -61,6 +61,15 @@ import {
   resolveCertificateViewDestination,
   resolveCertificationPreview,
 } from './server/certificateService.ts';
+import {
+  AkulAiInputError,
+  AkulAiService,
+  AkulAiServiceUnavailableError,
+  checkAiRateLimit,
+  checkGlobalAiRateLimit,
+  getAkulAiConfig,
+} from './server/ai/aiService.ts';
+import { invalidatePortfolioContextCache } from './server/ai/portfolioContextService.ts';
 import { DEFAULT_SECTION_HEADINGS } from './src/data/initialPortfolio.ts';
 import type {
   AchievementItem,
@@ -256,9 +265,12 @@ async function startServer() {
   ensureStorageDirs();
   const storageService = createStorageService();
   const repo = createPortfolioRepository(storageService);
+  const akulAi = new AkulAiService();
   const getPersistenceMode = (): PersistenceMode => repo.mode;
   const app = express();
-  app.set('trust proxy', true);
+  // Trust exactly 1 reverse-proxy hop (Railway edge) so rightmost X-Forwarded-For
+  // appended by Railway is used, preventing leftmost client-spoofed IP bypasses.
+  app.set('trust proxy', 1);
 
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -311,7 +323,29 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '8mb' }));
+  const aiJsonParser = express.json({ limit: '64kb' });
+  const defaultJsonParser = express.json({ limit: '8mb' });
+
+  app.use((req, res, next) => {
+    const isAiChat = req.path === '/api/akul-ai/chat';
+    const parser = isAiChat ? aiJsonParser : defaultJsonParser;
+    parser(req, res, (err) => {
+      if (!err) {
+        next();
+        return;
+      }
+      const status = (err as { status?: number }).status;
+      if (status === 413) {
+        res.status(413).json({
+          error: isAiChat
+            ? 'Request payload exceeds the 64KB limit for Akul AI.'
+            : 'Request payload exceeds maximum allowed size.',
+        });
+        return;
+      }
+      res.status(400).json({ error: 'Invalid JSON request payload.' });
+    });
+  });
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({
@@ -504,6 +538,56 @@ async function startServer() {
       });
     } catch (err) {
       handleRepositoryError(res, err, 'Failed to save contact inquiry.');
+    }
+  });
+
+  // Public Akul AI Routes (no login required, rate-limited & grounded in public portfolio)
+  app.get('/api/akul-ai/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(akulAi.getPublicHealth());
+  });
+
+  app.post('/api/akul-ai/chat', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const cfg = getAkulAiConfig();
+    const clientIp = (req.ip || req.socket.remoteAddress || 'unknown').trim();
+    const rate = checkAiRateLimit(clientIp, cfg.rateLimitPerMinute);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSeconds));
+      res.status(429).json({
+        error: 'Too many requests to Akul AI. Please wait a moment before sending another message.',
+      });
+      return;
+    }
+
+    const globalRate = checkGlobalAiRateLimit(cfg.globalRateLimitPerHour);
+    if (!globalRate.allowed) {
+      res.setHeader('Retry-After', String(globalRate.retryAfterSeconds));
+      res.status(503).json({
+        error: 'Akul AI has reached its temporary hourly capacity. Please try again later.',
+      });
+      return;
+    }
+
+    try {
+      const responsePayload = await akulAi.chat(req.body, repo);
+      res.json(responsePayload);
+    } catch (err) {
+      if (err instanceof AkulAiInputError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      if (err instanceof AkulAiServiceUnavailableError) {
+        if (err.retryAfterSeconds) {
+          res.setHeader('Retry-After', String(err.retryAfterSeconds));
+        }
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      console.error('[akul-ai-error]', err instanceof Error ? err.message : 'Unknown error');
+      res.status(503).json({
+        error: 'Akul AI is temporarily unavailable. Please try again shortly.',
+      });
     }
   });
 
@@ -1868,6 +1952,7 @@ async function startServer() {
         section,
         sanitizedPayload as PortfolioState[typeof section]
       );
+      invalidatePortfolioContextCache();
       res.json({
         ok: true,
         section,

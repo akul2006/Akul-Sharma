@@ -8,6 +8,7 @@ import { Navbar } from './components/layout/Navbar.tsx';
 import { Footer } from './components/layout/Footer.tsx';
 import { BackToTopButton } from './components/ui/BackToTopButton.tsx';
 import { FloatingHomeButton, ScrollToBottomButton } from './components/ui/ScrollToBottomButton.tsx';
+import { AkulAiWidget } from './components/ai/AkulAiWidget.tsx';
 import { ADMIN_ENTRY_ROUTE } from './constants/routes.ts';
 import { HomePage } from './pages/public/HomePage.tsx';
 import { AboutPage } from './pages/public/AboutPage.tsx';
@@ -104,6 +105,7 @@ function PublicLayout({ children }: { children: React.ReactNode }) {
       <FloatingHomeButton />
       <ScrollToBottomButton />
       <BackToTopButton />
+      <AkulAiWidget />
     </div>
   );
 }
