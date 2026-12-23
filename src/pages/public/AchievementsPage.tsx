@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BadgeCheck,
@@ -50,6 +50,7 @@ function CertificateImageBlock({
   const [useFallback, setUseFallback] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
 
   const activeUrl = !useFallback && primaryUrl ? primaryUrl : fallbackUrl;
 
@@ -59,7 +60,35 @@ function CertificateImageBlock({
     setFailed(false);
   }, [primaryUrl, fallbackUrl]);
 
-  if (!activeUrl || failed) return null;
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img) return;
+    if (img.complete) {
+      if (img.naturalWidth > 0) {
+        setLoaded(true);
+      } else if (!useFallback && fallbackUrl && fallbackUrl !== activeUrl) {
+        setUseFallback(true);
+      } else {
+        setFailed(true);
+      }
+    }
+  }, [activeUrl, fallbackUrl, useFallback]);
+
+  if (!activeUrl || failed) {
+    return (
+      <div
+        className="mt-2 rounded-xl border px-4 py-5 flex items-center gap-3 text-xs"
+        style={{
+          backgroundColor: 'var(--bg-canvas)',
+          borderColor: 'var(--border-hairline)',
+          color: 'var(--text-muted)',
+        }}
+      >
+        <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <span>Preview unavailable. Use View Certificate below to open this credential.</span>
+      </div>
+    );
+  }
 
   return (
     <div className="pt-2">
@@ -73,7 +102,7 @@ function CertificateImageBlock({
           })
         }
         aria-label={`View full certificate image for ${certName}`}
-        className="w-full rounded-xl border overflow-hidden block cursor-pointer group focus:outline-none focus-visible:ring-2 relative"
+        className="w-full rounded-xl border overflow-hidden block cursor-pointer group focus:outline-none focus-visible:ring-2 relative min-h-[140px]"
         style={{
           backgroundColor: 'var(--bg-canvas)',
           borderColor: 'var(--border-hairline)',
@@ -81,14 +110,21 @@ function CertificateImageBlock({
       >
         {!loaded && (
           <div
-            className="w-full h-40 animate-pulse"
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center animate-pulse"
             style={{ backgroundColor: 'var(--bg-surface-elevated)' }}
-          />
+          >
+            <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+              Loading certificate preview...
+            </span>
+          </div>
         )}
         <img
+          ref={imgRef}
           src={activeUrl}
           alt={`${certName} certificate`}
-          loading="lazy"
+          loading="eager"
+          decoding="async"
           onLoad={() => setLoaded(true)}
           onError={() => {
             if (!useFallback && fallbackUrl && fallbackUrl !== activeUrl) {
@@ -98,8 +134,8 @@ function CertificateImageBlock({
               setFailed(true);
             }
           }}
-          className={`w-full h-auto max-h-72 object-contain mx-auto p-2 transition-transform duration-200 group-hover:scale-[1.01] ${
-            loaded ? 'block' : 'hidden'
+          className={`w-full h-auto max-h-72 object-contain mx-auto p-2 transition-all duration-200 group-hover:scale-[1.01] ${
+            loaded ? 'opacity-100' : 'opacity-0'
           }`}
         />
       </button>
@@ -433,13 +469,20 @@ export function AchievementsPage() {
                   const hasCertificateFile = Boolean(cert.certificateImageUrl && isSafeHref(cert.certificateImageUrl));
                   const fileIsPdf = isPdfMedia(cert.certificateImageUrl);
                   const resolvedLinkImg =
-                    cert.resolvedImageUrl && isSafeHref(cert.resolvedImageUrl) ? cert.resolvedImageUrl : '';
-                  const pdfFallbackImg =
-                    cert.pdfPreviewUrl && isSafeHref(cert.pdfPreviewUrl)
+                    cert.resolvedImageUrl &&
+                    isSafeHref(cert.resolvedImageUrl) &&
+                    !isPdfMedia(cert.resolvedImageUrl)
+                      ? cert.resolvedImageUrl
+                      : '';
+                  const generatedPdfPreview =
+                    cert.pdfPreviewUrl &&
+                    isSafeHref(cert.pdfPreviewUrl) &&
+                    !isPdfMedia(cert.pdfPreviewUrl)
                       ? cert.pdfPreviewUrl
-                      : hasCertificateFile && !fileIsPdf
-                        ? cert.certificateImageUrl
-                        : '';
+                      : '';
+                  const uploadedImage =
+                    hasCertificateFile && !fileIsPdf ? cert.certificateImageUrl : '';
+                  const pdfFallbackImg = generatedPdfPreview || uploadedImage;
                   const primaryPreviewImg = resolvedLinkImg || pdfFallbackImg;
                   const trackLabel = inferCertificationTrack(cert);
                   const hasIssueDate = Boolean(cert.issueDate?.trim());
@@ -519,7 +562,7 @@ export function AchievementsPage() {
                               </p>
                             )}
 
-                            {primaryPreviewImg && (
+                            {(primaryPreviewImg || hasVerifyUrl || hasCertificateFile) && (
                               <CertificateImageBlock
                                 certName={cert.name}
                                 issuer={cert.issuingOrganization}
